@@ -1,0 +1,6 @@
+import { NextResponse } from "next/server";
+import { auth } from "@/server/auth";
+import { headers } from "next/headers";
+import { archiveProject, deleteProject, updateProject } from "@/server/projects/service";
+export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) { const session = await auth.api.getSession({ headers: await headers() }); if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); const { id } = await params; try { const body = await request.json(); return NextResponse.json(body.status === "ARCHIVED" ? await archiveProject(id, session.user.id) : await updateProject(id, body, session.user.id)); } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid request." }, { status: 400 }); } }
+export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) { const session = await auth.api.getSession({ headers: await headers() }); if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 }); try { return NextResponse.json(await deleteProject((await params).id, session.user.id)); } catch { return NextResponse.json({ error: "Project not found." }, { status: 404 }); } }

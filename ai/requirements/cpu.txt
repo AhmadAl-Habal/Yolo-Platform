@@ -1,0 +1,4 @@
+# Windows or Linux Intel CPU workstation. Install before app.txt in a new Python 3.11 venv.
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.7.1
+torchvision==0.22.1

@@ -1,0 +1,4 @@
+import { AiStudio } from "@/components/ai-studio";
+import { db } from "@/server/db/client";
+import { PageHeader } from "@/components/ui/page-header";
+export default async function Page() { const [projects, versions] = await Promise.all([db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }), db.datasetVersion.findMany({ where: { status: "READY" }, include: { dataset: true } })]); return <div className="space-y-6"><PageHeader section="Training Studio" title="Training Jobs" description="Train a real YOLO11 model on a validated dataset. Progress and checkpoints are saved locally."/><AiStudio mode="training" projects={projects} datasets={versions.map((item) => ({ id: item.id, projectId: item.dataset.projectId, label: `${item.dataset.name} v${item.version}` }))}/></div>; }

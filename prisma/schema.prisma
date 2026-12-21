@@ -1,0 +1,278 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          String    @default("USER")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  @@index([role])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Project {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  domainLabel String?
+  icon        String?
+  accentColor String?
+  status      String   @default("ACTIVE")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  datasets    Dataset[]
+  classes     ObjectClass[]
+  models      ModelRecord[]
+  sources     ImageSource[]
+  batches     ImageBatch[]
+  images      LibraryImage[]
+  fields      KnowledgeField[]
+  activities  Activity[]
+  jobs        Job[]
+
+  @@index([status])
+}
+
+model Dataset {
+  id        String           @id @default(cuid())
+  projectId String
+  name      String
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions  DatasetVersion[]
+
+  @@unique([projectId, name])
+  @@index([projectId])
+}
+
+model DatasetVersion {
+  id                String   @id @default(cuid())
+  datasetId         String
+  version           Int
+  status            String   @default("IMPORTED")
+  storageKey        String
+  originalFileName  String
+  classMappingJson  String
+  statisticsJson    String
+  validationJson    String
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  dataset           Dataset  @relation(fields: [datasetId], references: [id], onDelete: Cascade)
+  models            ModelRecord[]
+
+  @@unique([datasetId, version])
+  @@index([datasetId, status])
+}
+
+model ObjectClass {
+  id          String   @id @default(cuid())
+  projectId   String
+  stableKey   String
+  displayName String
+  description String?
+  color       String   @default("#2563eb")
+  icon        String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  records     KnowledgeRecord[]
+
+  @@unique([projectId, stableKey])
+  @@unique([projectId, displayName])
+  @@index([projectId, active])
+}
+
+model ModelRecord {
+  id               String          @id @default(cuid())
+  projectId        String
+  datasetVersionId String?
+  name             String
+  version          String
+  architecture     String?
+  framework        String?
+  format           String
+  status           String          @default("REGISTERED")
+  artifactKey      String?
+  classMappingJson String
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  project          Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  datasetVersion   DatasetVersion? @relation(fields: [datasetVersionId], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, name, version])
+  @@index([projectId, status])
+}
+
+model ImageSource {
+  id        String       @id @default(cuid())
+  projectId String
+  parentId  String?
+  name      String
+  status    String       @default("ACTIVE")
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent    ImageSource? @relation("SourceTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ImageSource[] @relation("SourceTree")
+  images    LibraryImage[]
+
+  @@index([projectId, parentId])
+}
+
+model ImageBatch {
+  id        String   @id @default(cuid())
+  projectId String
+  sourceId  String?
+  name      String
+  createdAt DateTime @default(now())
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  images    LibraryImage[]
+
+  @@index([projectId, sourceId])
+}
+
+model LibraryImage {
+  id        String       @id @default(cuid())
+  projectId String
+  sourceId  String?
+  batchId   String?
+  fileName  String
+  storageKey String
+  hash      String
+  mimeType  String
+  width     Int
+  height    Int
+  bytes     Int
+  createdAt DateTime     @default(now())
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  source    ImageSource? @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  batch     ImageBatch?  @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@unique([projectId, hash])
+  @@index([projectId, createdAt])
+}
+
+model KnowledgeField {
+  id        String   @id @default(cuid())
+  projectId String
+  key       String
+  label     String
+  type      String
+  optionsJson String?
+  required  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, key])
+}
+
+model KnowledgeRecord {
+  id            String      @id @default(cuid())
+  objectClassId String
+  valuesJson    String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  objectClass   ObjectClass @relation(fields: [objectClassId], references: [id], onDelete: Cascade)
+
+  @@unique([objectClassId])
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  projectId String?
+  actorId   String?
+  action    String
+  detail    String?
+  createdAt DateTime @default(now())
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+}
+
+model Job {
+  id          String   @id @default(cuid())
+  name        String?
+  projectId   String
+  type        String
+  state       String   @default("DRAFT")
+  configurationJson String
+  progress    Int      @default(0)
+  error       String?
+  artifactRefsJson String?
+  createdAt   DateTime @default(now())
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, type, state])
+}

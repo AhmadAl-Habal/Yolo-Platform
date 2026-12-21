@@ -1,0 +1,6 @@
+import { AiStudio } from "@/components/ai-studio";
+import { db } from "@/server/db/client";
+import { modelDisplayName } from "@/lib/model-presentation";
+import { PageHeader } from "@/components/ui/page-header";
+import { modelArtifactExists, modelReadiness } from "@/server/models/readiness";
+export default async function Page() { const [projects, models, images] = await Promise.all([db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }), db.modelRecord.findMany({ where: { status: "VALIDATED", artifactKey: { not: null } } }), db.libraryImage.findMany({ select: { id: true, projectId: true, fileName: true }, orderBy: { createdAt: "desc" }, take: 100 })]); const ready = (await Promise.all(models.map(async (model) => ({ model, available: modelReadiness(model, await modelArtifactExists(model)).ready })))).filter((item) => item.available).map((item) => item.model); return <div className="space-y-6"><PageHeader section="Inference Studio" title="Analysis Jobs" description="Upload images, choose a validated local model, and save real predictions."/><AiStudio mode="inference" projects={projects} models={ready.map((model) => ({ id: model.id, projectId: model.projectId, name: modelDisplayName(model), version: model.version }))} initialImages={images}/></div>; }

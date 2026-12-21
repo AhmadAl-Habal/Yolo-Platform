@@ -1,0 +1,6 @@
+import { CatalogForm } from "@/components/catalog-form";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { db } from "@/server/db/client";
+import { LibraryImageCard } from "@/components/library-image-card";
+export default async function Page() { const [projects, images] = await Promise.all([db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }), db.libraryImage.findMany({ include: { project: true }, orderBy: { createdAt: "desc" }, take: 50 })]); return <div className="space-y-6"><PageHeader section="Inference Studio" title="Image Library" description="Upload representative images for analysis. Exact duplicates are skipped within each project."/><div className="grid gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]"><CatalogForm projects={projects} kind="images"/><section><h2 className="font-semibold">Recent images</h2><div className="mt-3 space-y-2">{images.length ? images.map((item) => <LibraryImageCard key={item.id} image={{ id: item.id, fileName: item.fileName, projectName: item.project.name, width: item.width, height: item.height, bytes: item.bytes, createdAt: item.createdAt.toISOString() }}/>) : <EmptyState title="No images yet" description="Upload images to a project, then select them in Analysis Jobs."/>}</div></section></div></div>; }

@@ -1,0 +1,7 @@
+import { CatalogForm } from "@/components/catalog-form";
+import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
+import { db } from "@/server/db/client";
+import { ClassColorEditor } from "@/components/class-color-editor";
+import { resolveClassColors } from "@/lib/class-colors";
+export default async function Page() { const [projects, classes] = await Promise.all([db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }), db.objectClass.findMany({ include: { project: true }, orderBy: { displayName: "asc" } })]); const colors = resolveClassColors(classes); return <div className="space-y-6"><PageHeader section="Training Studio" title="Classes" description="Object categories used by each project. Colors are saved for dataset previews, evaluations and results; class IDs and YOLO mappings stay unchanged."/><div className="grid gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]"><CatalogForm projects={projects} kind="class"/><section><h2 className="font-semibold">Existing classes</h2><div className="mt-3 space-y-2">{classes.length ? classes.map((item) => <ClassColorEditor key={item.id} item={{ id: item.id, name: item.displayName, project: item.project.name, color: colors.get(item.id)! }}/>) : <EmptyState title="No classes yet" description="Create project classes or import a labeled dataset to see them here."/>}</div></section></div></div>; }

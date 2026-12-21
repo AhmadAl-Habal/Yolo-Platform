@@ -1,0 +1,11 @@
+[project]
+name = "localvision-ai"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["torch", "torchvision", "ultralytics", "numpy", "pillow", "opencv-python", "pyyaml", "pydantic", "pytest", "fastapi", "uvicorn", "httpx", "psutil"]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]

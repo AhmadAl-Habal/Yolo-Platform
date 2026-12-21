@@ -1,0 +1,9 @@
+import { DatasetImporter } from "@/components/dataset-importer";
+import { db } from "@/server/db/client";
+import Link from "next/link";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { InfoTooltip } from "@/components/ui/info-tooltip";
+import { formatUtcDate } from "@/lib/model-presentation";
+export default async function DatasetsPage() { const projects = await db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }); const versions = await db.datasetVersion.findMany({ include: { dataset: { include: { project: true } } }, orderBy: { createdAt: "desc" } }); return <div className="space-y-6"><PageHeader section="Training Studio" title="Datasets" description="Import a YOLO ZIP archive. Invalid versions retain their validation report and cannot be used for training."/><p className="text-xs text-muted">Dataset <InfoTooltip term="dataset"/> · Annotations <InfoTooltip term="annotation"/> · Training split <InfoTooltip term="train"/> · Validation split <InfoTooltip term="validation"/> · Held-out test <InfoTooltip term="heldOutTest"/></p><DatasetImporter projects={projects}/><section><h2 className="font-semibold">Imported versions</h2><div className="mt-3 grid gap-2 sm:grid-cols-2">{versions.length ? versions.map((version) => <Link key={version.id} href={`/datasets/${version.id}`} className="rounded-xl border bg-card p-4 transition-colors hover:border-blue-500"><div className="flex items-center justify-between gap-2"><b>{version.dataset.name} v{version.version}</b><StatusBadge status={version.status}/></div><p className="mt-2 text-xs text-muted">{version.dataset.project.name} · Imported {formatUtcDate(version.createdAt, true)}</p></Link>) : <EmptyState title="No datasets imported" description="Choose a project and import a labeled YOLO ZIP archive to begin."/>}</div></section></div>; }

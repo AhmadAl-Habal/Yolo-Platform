@@ -1,0 +1,4 @@
+# Windows NVIDIA workstation. Install before app.txt in a new Python 3.11 venv.
+--index-url https://download.pytorch.org/whl/cu128
+torch==2.7.1
+torchvision==0.22.1
