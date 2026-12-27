@@ -11,7 +11,7 @@ export function uploadFormData(url: string, data: FormData, callbacks: { onProgr
     request.onload = () => {
       let body: unknown;
       try { body = JSON.parse(request.responseText); } catch { body = { error: request.responseText || "The server returned an unreadable response." }; }
-      resolve({ ok: request.status >= 200 && request.status < 300, status: request.status, body, headers: new Headers(request.getAllResponseHeaders().trim().split(/[\r\n]+/).filter(Boolean).map((line) => { const index = line.indexOf(":"); return [line.slice(0, index).trim(), line.slice(index + 1).trim()]; })) });
+      resolve({ ok: request.status >= 200 && request.status < 300, status: request.status, body, headers: new Headers(request.getAllResponseHeaders().trim().split(/[\r\n]+/).filter(Boolean).map((line): [string, string] => { const index = line.indexOf(":"); return [line.slice(0, index).trim(), line.slice(index + 1).trim()]; })) });
     };
     request.send(data);
   });

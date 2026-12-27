@@ -9,6 +9,8 @@ describe("human-readable model and job labels", () => {
     expect(modelDisplayName({ name: "PPE baseline", architecture: "yolo11n", createdAt })).toBe("PPE baseline");
     expect(modelDisplayName({ name: "YOLO11 cmxwmvhcg0001w1vwlfjbdvp2", architecture: "yolo11n", createdAt })).toBe("YOLO11n model · registered Dec 20, 2026");
     expect(modelDisplayName({ name: "", architecture: null, createdAt: null })).toBe("Unnamed model");
+    expect(modelDisplayName({ name: "PPE baseline", architecture: "yolo11n", createdAt }, "ar")).toBe("PPE baseline");
+    expect(modelDisplayName({ name: "", architecture: null, createdAt: null }, "ar")).toBe("نموذج بلا اسم");
   });
 
   it("uses stored dates for old training and analysis jobs", () => {

@@ -1,5 +1,10 @@
-import { CatalogForm } from "@/components/catalog-form";
+import { I18nText } from "@/components/language-provider";
 import { PageHeader } from "@/components/ui/page-header";
-import { EmptyState } from "@/components/ui/empty-state";
+import { KnowledgeManager } from "@/components/knowledge-manager";
 import { db } from "@/server/db/client";
-export default async function Page() { const [projects, fields] = await Promise.all([db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }), db.knowledgeField.findMany({ include: { project: true }, orderBy: { label: "asc" } })]); return <div className="space-y-6"><PageHeader section="Inference Studio" title="Knowledge Base" description="Define project fields for structured context. Class-based detection linking belongs to a later roadmap phase."/><div className="grid gap-6 lg:grid-cols-[minmax(300px,460px)_1fr]"><CatalogForm projects={projects} kind="field"/><section><h2 className="font-semibold">Defined fields</h2><div className="mt-3 space-y-2">{fields.length ? fields.map((item) => <div key={item.id} className="rounded-xl border bg-card p-3"><p className="text-sm font-medium">{item.label}</p><p className="text-xs text-muted">{item.project.name} · {item.type.toLowerCase().replaceAll("_", " ")}</p></div>) : <EmptyState title="No knowledge fields yet" description="Add a field to define the information a project may store."/>}</div></section></div></div>; }
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ project?: string; record?: string }> }) {
+  const projects = await db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true }, orderBy: { name: "asc" } });
+  const query = await searchParams;
+  return <div className="space-y-5"><PageHeader section="Inference Studio" title="Knowledge Base" sectionKey="inference" titleKey="knowledge" descriptionKey="knowledgeDesc" description="Store project-specific information and connect it to reviewed detections."/><section className="rounded-xl border bg-card p-4 text-sm leading-6"><p><I18nText message="routeKnowledgeIntro"/></p><p className="mt-2 text-muted"><I18nText message="routeKnowledgeVehicle"/></p></section><KnowledgeManager projects={projects} initialProjectId={projects.some((item) => item.id === query.project) ? query.project : undefined} initialRecordId={query.record}/></div>;
+}

@@ -1,0 +1,2 @@
+# Optional CPU-only experimental OCR backend; see the plate OCR report before use.
+rapidocr_onnxruntime==1.4.4

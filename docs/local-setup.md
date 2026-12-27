@@ -1,6 +1,6 @@
 # Local setup
 
-For a fresh Windows installation, follow [the publication and transfer guide](windows-publication-and-transfer.md). It provides the CUDA and CPU Python profiles, exact PowerShell commands, and the minimum files needed to register the existing trained model without retraining.
+For a fresh installation, follow the [three-profile installation guide](installation.md). The [publication and transfer guide](windows-publication-and-transfer.md) gives additional Windows and first-publication detail. Both describe registration of the existing trained model without retraining.
 
 The application uses a local SQLite database and local storage. `DATABASE_URL` is relative to `prisma/schema.prisma`; the default points to `storage/localvision.db`. `STORAGE_ROOT` is relative to the checkout. Copy `.env.example` to a private `.env` and generate unique `BETTER_AUTH_SECRET` and `AI_ENGINE_TOKEN` values per computer. These files and local storage are ignored by Git.
 

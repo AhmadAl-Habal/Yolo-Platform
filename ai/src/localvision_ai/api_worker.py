@@ -12,7 +12,7 @@ from .api import RUNS, STORAGE, area_path, job_dir, now, read_job, trusted_model
 from .config import TrainConfig
 from .evaluation import evaluate
 from .inference import infer
-from .training import train
+from .training import train, resume
 
 
 def run(job_id: str) -> None:
@@ -32,7 +32,8 @@ def run(job_id: str) -> None:
             for key in ("data", "storage_root", "runs_root"):
                 settings[key] = Path(settings[key])
             config = TrainConfig(**settings)
-            directory = train(config, run_name=status["runDirectory"])
+            directory = (resume(area_path("runs", config.resume_run_key or "") / "weights" / "last.pt", job_id=job_id)
+                         if config.init_mode == "resume" else train(config, run_name=status["runDirectory"]))
             validation = evaluate(directory / "weights" / "best.pt", config.data, config.storage_root,
                                   config.device, config.imgsz, config.batch, "val")
             dataset = json.loads((directory / "run.json").read_text(encoding="utf-8"))["dataset"]
@@ -51,7 +52,7 @@ def run(job_id: str) -> None:
             output_root = area_path("analysis", job_id)
             output_root.mkdir(parents=True, exist_ok=True)
             output = infer(artifact, images, output_root, specification["device"],
-                           specification["confidence"], specification["iou"])
+                           specification["confidence"], specification["iou"], specification.get("identifierConfig"))
             predictions = json.loads(output.read_text(encoding="utf-8"))
             for record, image_id in zip(predictions["images"], specification["imageIds"], strict=True):
                 record["imageId"] = image_id
@@ -64,6 +65,9 @@ def run(job_id: str) -> None:
         status = read_job(job_id)
         if status["state"] == "cancelled":
             return
+        if status["type"] == "training":
+            status.update(epoch=result["run"]["epochsCompleted"], elapsedSeconds=result["run"]["durationSeconds"],
+                          estimatedRemainingSeconds=0)
         status.update(state="completed", progress=100, result=result, finishedAt=now())
         write_job(job_id, status)
     except BaseException as error:

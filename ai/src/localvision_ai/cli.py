@@ -20,7 +20,7 @@ def parser() -> argparse.ArgumentParser:
     train.add_argument("--data", required=True, type=Path)
     train.add_argument("--storage-root", required=True, type=Path)
     train.add_argument("--runs-root", required=True, type=Path)
-    train.add_argument("--architecture", choices=("yolo11n", "yolo11s"), default="yolo11n")
+    train.add_argument("--architecture", choices=("yolo11n", "yolo11s", "yolo11m", "yolo11l", "yolo11x"), default="yolo11n")
     train.add_argument("--epochs", type=int, default=3)
     train.add_argument("--imgsz", type=int, default=640)
     train.add_argument("--batch", type=int, default=8)

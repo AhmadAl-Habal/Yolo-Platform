@@ -1,0 +1,11 @@
+# Proposed LocalVision AI v1.0.0 release notes
+
+**Status: candidate for owner acceptance, not published or tagged.** The source package version remains `0.1.0` until acceptance.
+
+LocalVision AI runs a local authenticated Next.js/SQLite application beside a token-protected FastAPI YOLO11 engine. It covers project and YOLO dataset management, an annotation explorer, class colors, base models and advanced training, trusted model registration, validation/test analytics, Quick Test, image batches, interactive saved results, portable packages, and a project Knowledge Base with explicit class and manual identifier links. The optional academic demo reuses a real completed 50-epoch Construction PPE model and its licensed dataset.
+
+**Target profiles:** Windows 11 NVIDIA CUDA for training/inference, Windows CPU inference, and Pop!_OS CPU inference. Windows CUDA/CPU code paths were exercised in final QA; actual Pop!_OS acceptance is still pending. Use [installation.md](installation.md) for fresh installs and updates. Transfer datasets, models and evaluation artifacts privately; Git contains only source and templates. On an existing installation, stop services, back up SQLite with `scripts/backup-db.ts`, pull, run `npm ci` and `npm run setup`, then restart. Python requirements are profile-specific.
+
+**Measured verification:** 45 Vitest tests and 16 Python tests passed; TypeScript, ESLint, production build and seven fresh-database migrations passed. Existing 50-epoch held-out test metrics are precision 0.862717, recall 0.700092, mAP50 0.766891 and mAP50–95 0.548717. Two real held-out images yielded 10 and 13 detections on each of Windows CUDA and CPU, with structured predictions and annotated images. These metrics do not imply a safety certification or a guaranteed result on another domain.
+
+**Known limits:** Pop!_OS runtime and Intel latency, exhaustive browser acceptance, and real interrupted-run resume remain unverified. Earlier dataset imports may lack their original ZIP. A portable model package does not transfer full datasets, accounts, historical jobs or Knowledge Base records. See [known-limitations.md](known-limitations.md), the [final report](reports/final-release-readiness-report.md), and the [owner checklist](final-acceptance-checklist.md).

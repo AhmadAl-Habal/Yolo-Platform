@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { validateLocalWebOrigin } from "./local-origin.mjs";
 
 const root = process.cwd();
 const python = path.join(root, "ai", ".venv", process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
@@ -8,6 +9,7 @@ if (!process.env.AI_ENGINE_TOKEN || process.env.AI_ENGINE_TOKEN.length < 32) thr
 const enginePort = process.env.AI_ENGINE_PORT ?? "8000";
 const webPort = process.env.WEB_PORT ?? "3000";
 for (const port of [enginePort, webPort]) if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error("Invalid local port");
+validateLocalWebOrigin(process.env.BETTER_AUTH_URL, webPort);
 const engine = spawn(python, ["-m", "uvicorn", "localvision_ai.api:app", "--host", "127.0.0.1", "--port", enginePort], {
   cwd: root, stdio: "inherit", env: { ...process.env, PYTHONPATH: path.join(root, "ai", "src"), PYTHONUTF8: "1" },
 });

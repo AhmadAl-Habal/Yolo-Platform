@@ -1,25 +1,20 @@
-import Link from "next/link";
+import { I18nText } from "@/components/language-provider";
 import { db } from "@/server/db/client";
 import { jobDisplayName } from "@/server/jobs/display-name";
-import { formatUtcDate, modelDisplayName } from "@/lib/model-presentation";
+import { modelDisplayName } from "@/lib/model-presentation";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { ResultsList } from "@/components/results-list";
+import { isTemporaryQuickTest } from "@/server/quick-test";
+import Link from "next/link";
 import { EmptyState } from "@/components/ui/empty-state";
 
-function referencedModelId(configuration: string): string | null {
-  try { const id = JSON.parse(configuration)?.modelId; return typeof id === "string" ? id : null; }
-  catch { return null; }
-}
-
+function record(value: string | null): Record<string, unknown> { try { const parsed = JSON.parse(value ?? "{}"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } }
 export default async function Results() {
-  const jobs = await db.job.findMany({ where: { type: "ANALYSIS" }, include: { project: true }, orderBy: { createdAt: "desc" }, take: 100 });
-  const ids = jobs.map((job) => referencedModelId(job.configurationJson)).filter((id): id is string => !!id);
-  const models = await db.modelRecord.findMany({ where: { id: { in: ids } } });
+  const jobs = (await db.job.findMany({ where: { type: "ANALYSIS", state: "COMPLETED" }, include: { project: true }, orderBy: { createdAt: "desc" } })).filter((job) => !isTemporaryQuickTest(job.configurationJson));
+  const configs = jobs.map((job) => record(job.configurationJson));
+  const models = await db.modelRecord.findMany({ where: { id: { in: configs.map((config) => String(config.modelId ?? "")).filter(Boolean) } } });
+  const modelMetadata = new Map(models.map((model) => [model.id, { name: model.name, architecture: model.architecture, createdAt: model.createdAt.toISOString() }]));
   const names = new Map(models.map((model) => [model.id, modelDisplayName(model)]));
-  return <div className="space-y-5"><PageHeader section="Inference Studio" title="Results" description="Saved image analyses. Counts represent detections across images."/><div className="grid gap-3">{jobs.length ? jobs.map((job) => {
-    let count: number | null = null;
-    try { const value = JSON.parse(job.artifactRefsJson ?? "{}").predictions?.detectionCount; count = typeof value === "number" ? value : null; } catch { /* Older result is unavailable. */ }
-    const modelName = names.get(referencedModelId(job.configurationJson) ?? "") ?? "Model unavailable";
-    return <Link key={job.id} href={`/results/${job.id}`} className="rounded-xl border bg-card p-4 shadow-sm transition-colors hover:border-blue-500"><div className="flex flex-wrap items-start justify-between gap-2"><h2 className="font-semibold">{jobDisplayName(job)}</h2><StatusBadge status={job.state}/></div><p className="mt-1 text-sm text-muted">{job.project.name} · {modelName}</p><p className="mt-2 text-xs text-muted">Created {formatUtcDate(job.createdAt, true)} · {count === null ? "Results unavailable" : `${count} detections`}</p></Link>;
-  }) : <EmptyState title="No saved analyses" description="Run an analysis job to see saved predictions and annotated images here."/>}</div></div>;
+  const items = jobs.map((job, index) => { const refs = record(job.artifactRefsJson), predictions = refs.predictions && typeof refs.predictions === "object" ? refs.predictions as Record<string, unknown> : {}, images = Array.isArray(predictions.images) ? predictions.images as Array<Record<string, unknown>> : []; return { id: job.id, name: jobDisplayName(job), storedName: job.name, project: job.project.name, model: names.get(String(configs[index].modelId ?? "")) ?? "Model unavailable", modelMetadata: modelMetadata.get(String(configs[index].modelId ?? "")) ?? null, state: job.state, archived: !!job.archivedAt, createdAt: job.createdAt.toISOString(), detections: typeof predictions.detectionCount === "number" ? predictions.detectionCount : null, images: typeof predictions.imageCount === "number" ? predictions.imageCount : null, duration: typeof predictions.durationSeconds === "number" ? predictions.durationSeconds : null, classes: [...new Set(images.flatMap((image) => Array.isArray(image.detections) ? image.detections.flatMap((detection) => typeof detection.className === "string" ? [detection.className] : []) : []))] }; });
+  return <div className="space-y-5"><PageHeader section="Inference Studio" title="Results" sectionKey="inference" titleKey="results" descriptionKey="resultsDesc" description="Saved predictions. Counts represent detections across images, not unique physical objects."/>{items.length ? <ResultsList items={items}/> : <EmptyState title={<I18nText message="routeNoSavedResults"/>} description={<I18nText message="routeResultsHelp"/>} action={<Link className="text-sm font-medium text-blue-700 underline dark:text-blue-300" href="/analysis-jobs"><I18nText message="startPrediction"/></Link>}/>}</div>;
 }

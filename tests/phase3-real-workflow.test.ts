@@ -1,0 +1,51 @@
+import { afterAll, describe, expect, it, vi } from "vitest";
+import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
+import path from "node:path";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
+import Database from "better-sqlite3";
+
+vi.mock("@/server/management/access", () => ({ managementAccess: async () => ({ session: { user: { id: "fictional-reviewer" } } }) }));
+const realPredictionPath = process.env.LOCALVISION_PHASE3_PREDICTIONS;
+
+describe("real detection and OCR with isolated fictional knowledge", () => {
+  let db: typeof import("@/server/db/client").db | undefined;
+  afterAll(async () => { await db?.$disconnect(); });
+  it.skipIf(!realPredictionPath)("keeps real OCR separate from manual correction and reopens a historical match", async () => {
+    const predictions = JSON.parse(readFileSync(realPredictionPath!, "utf8"));
+    const first = predictions.images[0], observation = first.identifierObservations[0];
+    expect(first.detections[observation.detectionIndex].className).toBe("license-plate");
+    expect(observation.ocr.text).toBe("! GLENIE |");
+    expect(observation.ocr.confidence).toBeLessThan(0.7);
+    expect(observation.association).toMatchObject({ status: "associated", vehicleIndex: 0 });
+    expect(predictions.images[1].detections).toHaveLength(0);
+    const directory = mkdtempSync(path.join(os.tmpdir(), "localvision-real-phase3-"));
+    const filename = path.join(directory, "fixture.db"), sqlite = new Database(filename);
+    const migrationRoot = path.join(process.cwd(), "prisma", "migrations");
+    for (const migration of readdirSync(migrationRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()) sqlite.exec(readFileSync(path.join(migrationRoot, migration, "migration.sql"), "utf8"));
+    sqlite.close(); process.env.DATABASE_URL = `file:${filename.replaceAll("\\", "/")}`;
+    ({ db } = await import("@/server/db/client"));
+    const linking = await import("@/server/knowledge/linking");
+    const route = await import("@/app/api/knowledge/links/route");
+    await db.project.createMany({ data: [{ id: "qa-a", name: "Fictional A", slug: "phase3-a" }, { id: "qa-b", name: "Fictional B", slug: "phase3-b" }] });
+    await db.modelRecord.create({ data: { id: "qa-model", projectId: "qa-a", name: "Santu QA", version: "1", format: "PYTORCH", classMappingJson: JSON.stringify([{ index: 0, name: "license-plate" }, { index: 1, name: "vehicle" }]) } });
+    for (const [index, image] of predictions.images.entries()) await db.libraryImage.create({ data: { id: image.imageId, projectId: "qa-a", fileName: `fixture-${index}.jpg`, storageKey: `qa-a/${index}.jpg`, hash: `phase3-${index}`, mimeType: "image/jpeg", width: image.width, height: image.height, bytes: 1 } });
+    await db.knowledgeEntry.createMany({ data: [{ id: "qa-record", projectId: "qa-a", name: "Fictional vehicle record", identifier: "GLENIE", identifierKey: "glenie", valuesJson: '{"owner":"Fictional"}' }, { id: "foreign-record", projectId: "qa-b", name: "Other project", identifier: "GLENIE", identifierKey: "glenie" }] });
+    await db.job.create({ data: { id: "qa-job", projectId: "qa-a", type: "ANALYSIS", state: "COMPLETED", configurationJson: JSON.stringify({ modelId: "qa-model" }), artifactRefsJson: JSON.stringify({ predictions }) } });
+    const key = `0:${observation.detectionIndex + 1}`;
+    const before = await linking.knowledgeForPredictions("qa-a", "qa-model", predictions);
+    expect(before.links[key].recordId).toBeNull();
+    expect((await linking.identifierMatch("qa-a", "GLENIE")).recordId).toBe("qa-record");
+    await linking.snapshotPredictions("qa-job");
+    const response = await route.POST(new Request("http://localhost/api/knowledge/links", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobId: "qa-job", imageId: first.imageId, detectionIndex: observation.detectionIndex, identifier: "GLENIE" }) }));
+    expect(response.status).toBe(200); expect((await response.json()).link).toMatchObject({ status: "matched", method: "identifier", recordName: "Fictional vehicle record" });
+    await db.knowledgeEntry.update({ where: { id: "qa-record" }, data: { name: "Changed current record", archivedAt: new Date() } });
+    expect((await linking.knowledgeForPredictions("qa-a", "qa-model", predictions, "qa-job")).links[key]).toMatchObject({ recordName: "Fictional vehicle record", identifierEntered: "GLENIE", historical: true });
+    const job = await db.job.findUniqueOrThrow({ where: { id: "qa-job" } });
+    expect(JSON.parse(job.artifactRefsJson!).predictions).toEqual(predictions);
+    await db.$disconnect();
+    const program = `import {db} from './src/server/db/client.ts'; import {knowledgeForPredictions} from './src/server/knowledge/linking.ts'; const job=await db.job.findUniqueOrThrow({where:{id:'qa-job'}}); const p=JSON.parse(job.artifactRefsJson).predictions; const view=await knowledgeForPredictions('qa-a','qa-model',p,'qa-job'); console.log(JSON.stringify({link:view.links[${JSON.stringify(key)}],ocr:p.images[0].identifierObservations[0].ocr})); await db.$disconnect();`;
+    const fresh = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], { env: process.env, encoding: "utf8", timeout: 30000 });
+    expect(fresh.status, fresh.stderr).toBe(0); expect(JSON.parse(fresh.stdout)).toMatchObject({ link: { recordName: "Fictional vehicle record", identifierEntered: "GLENIE", historical: true }, ocr: observation.ocr });
+  }, 60000);
+});

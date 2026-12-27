@@ -1,32 +1,38 @@
-import Link from "next/link";
-import { Boxes, CalendarDays, Database, Layers3 } from "lucide-react";
-import { RenameModel } from "@/components/rename-model";
+import { I18nText } from "@/components/language-provider";
+import { stat } from "node:fs/promises";
+import path from "node:path";
 import { CatalogForm } from "@/components/catalog-form";
+import { ModelRegistry } from "@/components/model-registry";
 import { PageHeader } from "@/components/ui/page-header";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { EmptyState } from "@/components/ui/empty-state";
 import { db } from "@/server/db/client";
 import { loadEvaluationModels } from "@/server/evaluation/load";
-import { formatUtcDate, modelDisplayName } from "@/lib/model-presentation";
-import { modelArtifactExists, modelReadiness } from "@/server/models/readiness";
+import { modelClassNames } from "@/lib/model-prediction";
+import { modelDisplayName } from "@/lib/model-presentation";
+import { verifyTrustedModel } from "@/server/models/readiness";
+import { storagePath } from "@/server/storage/service";
 
 export default async function Models() {
   const [models, evaluated, projects] = await Promise.all([
     db.modelRecord.findMany({ include: { project: true, datasetVersion: { include: { dataset: true } } }, orderBy: { createdAt: "desc" } }),
-    loadEvaluationModels(),
-    db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }),
+    loadEvaluationModels(), db.project.findMany({ where: { status: "ACTIVE" }, select: { id: true, name: true } }),
   ]);
   const evaluations = new Map(evaluated.map((item) => [item.id, item]));
-  const readiness = new Map(await Promise.all(models.map(async (model) => [model.id, modelReadiness(model, await modelArtifactExists(model))] as const)));
-  return <div className="space-y-5"><PageHeader section="Model intelligence" title="Model Registry" description="Registered checkpoints and saved evaluation records. Rename a model without changing its artifact or relationships."/><details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer text-sm font-semibold">Register an existing model artifact</summary><p className="my-3 text-sm text-muted">A new import is registered for review. Trained checkpoints are already listed below; importing a file does not run evaluation or establish compatible class mappings.</p><CatalogForm projects={projects} kind="model"/></details>
-    {models.length ? <div className="grid gap-4 lg:grid-cols-2">{models.map((model) => {
-      const evaluation = evaluations.get(model.id);
-      const availability = readiness.get(model.id)!;
-      return <article key={model.id} className="rounded-xl border bg-card p-5 shadow-sm"><div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="text-lg font-semibold">{modelDisplayName(model)}</h2><p className="mt-1 text-sm text-muted">{model.project.name} · {model.datasetVersion?.dataset.name ?? "Dataset unavailable"}</p></div><div className="flex flex-wrap gap-1"><StatusBadge status={model.status}/>{availability.ready && <StatusBadge status="Ready for inference"/>}</div></div><p className="mt-3 text-xs text-muted">{availability.detail}</p>
-        <div className="mt-4 grid gap-3 border-y py-4 text-sm sm:grid-cols-2"><div className="flex gap-2"><CalendarDays size={16} className="mt-0.5 text-blue-600"/><div><p className="text-xs text-muted">Training date</p><p>{formatUtcDate(evaluation?.trainingStartedAt)}</p></div></div><div className="flex gap-2"><Boxes size={16} className="mt-0.5 text-teal-600"/><div><p className="text-xs text-muted">Model created</p><p>{formatUtcDate(model.createdAt)}</p></div></div><div className="flex gap-2"><Layers3 size={16} className="mt-0.5 text-violet-600"/><div><p className="text-xs text-muted">Architecture · epochs completed</p><p>{model.architecture ?? "Unavailable"} · {evaluation?.epochsCompleted ?? "Unavailable"}</p></div></div><div className="flex gap-2"><Database size={16} className="mt-0.5 text-amber-600"/><div><p className="text-xs text-muted">Dataset version</p><p>{model.datasetVersion ? `v${model.datasetVersion.version}` : "Unavailable"}</p></div></div></div>
-        <div className="mt-4 flex flex-wrap items-center gap-2"><RenameModel id={model.id} name={modelDisplayName(model)}/>{model.status === "VALIDATED" && <Link href={`/evaluation?modelId=${model.id}`} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">View evaluation</Link>}</div>
-        <details className="mt-4 text-xs text-muted"><summary className="cursor-pointer font-medium text-foreground">Technical details</summary><p className="mt-2 break-all">Model ID: <code>{model.id}</code></p><p>Version: {model.version}</p><p className="break-all">Artifact key: <code>{model.artifactKey ?? "Unavailable"}</code></p></details>
-      </article>;
-    })}</div> : <EmptyState title="No models registered" description="Train a model or import an existing artifact to begin."/>}
-  </div>;
+  const items = await Promise.all(models.map(async (model) => {
+    const evaluation = evaluations.get(model.id), readiness = await verifyTrustedModel(model);
+    let size: number | null = null;
+    if (model.artifactKey) {
+      const [projectId, fileName, extra] = model.artifactKey.split("/");
+      if (!extra && projectId === model.projectId && /^[A-Za-z0-9_.-]+$/.test(fileName ?? "")) try { size = (await stat(path.join(/* turbopackIgnore: true */ storagePath("models", projectId), fileName))).size; } catch { /* missing checkpoint */ }
+    }
+    let notes: Record<string, unknown> = {}; let tags: string[] = [];
+    try { const value: unknown = JSON.parse(model.notes ?? "{}"); if (value && typeof value === "object" && !Array.isArray(value)) notes = value as Record<string, unknown>; } catch { /* old note */ }
+    try { const value: unknown = JSON.parse(model.tagsJson); if (Array.isArray(value)) tags = value.filter((tag): tag is string => typeof tag === "string"); } catch { /* old tags */ }
+    const recorded = notes.provenance && typeof notes.provenance === "object" && !Array.isArray(notes.provenance) ? notes.provenance as Record<string, unknown> : {};
+    const effective = notes.effectiveConfiguration && typeof notes.effectiveConfiguration === "object" && !Array.isArray(notes.effectiveConfiguration) ? notes.effectiveConfiguration as Record<string, unknown> : {};
+    const experiment = Object.fromEntries(["initializationMode", "baseModelId", "sourceSha256", "python", "torch", "ultralytics", "device"].flatMap((key) =>
+      typeof recorded[key] === "string" && recorded[key] ? [[key, recorded[key]]] : []));
+    if (typeof effective.resolvedOptimizer === "string") experiment.resolvedOptimizer = effective.resolvedOptimizer;
+    return { id: model.id, project: model.project.name, name: modelDisplayName(model), originalName: model.name, version: model.version, architecture: model.architecture, classes: modelClassNames(model.classMappingJson), status: model.status, archived: !!model.archivedAt, description: model.description, tags, createdAt: model.createdAt.toISOString(), trainingAt: evaluation?.trainingStartedAt ?? null, trainingJobId: typeof notes.jobId === "string" ? notes.jobId : null, dataset: model.datasetVersion ? `${model.datasetVersion.dataset.name} v${model.datasetVersion.version}` : null, epochs: evaluation?.epochsCompleted ?? (typeof notes.epochsCompleted === "number" ? notes.epochsCompleted : null), size, precision: evaluation?.validation?.scores.precision ?? null, recall: evaluation?.validation?.scores.recall ?? null, map50: evaluation?.validation?.scores.mAP50 ?? null, map95: evaluation?.validation?.scores.mAP50_95 ?? null, provenance: typeof notes.origin === "string" ? notes.origin.replaceAll("-", " ") : model.datasetVersionId ? "Local training" : "External import", provenanceCode: typeof notes.origin === "string" ? notes.origin : model.datasetVersionId ? "local-training" : "external-import", experiment, readiness: readiness.label, ready: readiness.ready };
+  }));
+  return <div className="space-y-5"><PageHeader section="Model intelligence" title="Model Registry" sectionKey="modelIntelligence" titleKey="models" descriptionKey="modelsDesc" description="Manage checkpoints, provenance and portable packages. Imported models remain unverified until explicitly validated."/><details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer text-sm font-semibold"><I18nText message="routeRegisterArtifact"/></summary><p className="my-3 text-sm text-muted"><I18nText message="routeRegisterHelp"/></p><CatalogForm projects={projects} kind="model"/></details><ModelRegistry items={items} projects={projects}/></div>;
 }

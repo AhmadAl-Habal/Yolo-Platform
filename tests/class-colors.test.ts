@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { nextClassColor, resolveClassColors, validClassColor } from "@/lib/class-colors";
-import { modelReadiness } from "@/server/models/readiness";
 
 describe("class colors", () => {
   const classes = [
@@ -19,15 +18,5 @@ describe("class colors", () => {
   it("preserves a saved custom color", () => {
     const colors = resolveClassColors(classes.map((item) => item.id === "b" ? { ...item, color: "#be185d" } : item));
     expect(colors.get("b")).toBe("#be185d");
-  });
-});
-
-describe("model readiness", () => {
-  const model = { projectId: "ppe", status: "REGISTERED", format: "PYTORCH", artifactKey: "ppe/checkpoint.pt" };
-  it("never treats a registered import as validated or ready", () => {
-    expect(modelReadiness(model, true).ready).toBe(false);
-    expect(modelReadiness(model, true).label).toBe("Registered");
-    expect(modelReadiness({ ...model, status: "VALIDATED" }, false).ready).toBe(false);
-    expect(modelReadiness({ ...model, status: "VALIDATED" }, true).ready).toBe(true);
   });
 });

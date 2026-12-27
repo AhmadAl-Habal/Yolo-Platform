@@ -5,10 +5,15 @@ import { parse } from "yaml";
 const imageExtension = /\.(jpe?g|png|webp|bmp)$/i;
 const maxArchiveBytes = 512 * 1024 * 1024;
 const maxFiles = 20_000;
+const maxExpandedBytes = 2 * 1024 * 1024 * 1024;
+const maxEntryBytes = 64 * 1024 * 1024;
 export type ValidationIssue = { level: "error" | "warning"; code: string; path?: string; message: string };
 export type YoloSummary = { splitCounts: Record<string, number>; labelledImages: number; negativeImages: number; objectCount: number; perClass: Record<string, number>; previews: Array<{ image: string; boxes: Array<{ classId: number; x: number; y: number; width: number; height: number }> }> };
 
-function safeEntry(name: string) { return !!name && !name.includes("\\") && !name.startsWith("/") && !/^[a-zA-Z]:/.test(name) && !name.split("/").includes(".."); }
+function safeEntry(name: string) {
+  if (!name || name.includes("\\") || name.startsWith("/") || /[<>:"|?*\u0000-\u001f]/.test(name)) return false;
+  return name.split("/").every((part) => part && part !== "." && part !== ".." && !/[. ]$/.test(part) && !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part));
+}
 function namesFrom(value: unknown): string[] { if (Array.isArray(value)) return value.map(String); if (value && typeof value === "object") return Object.entries(value as Record<string, unknown>).sort(([a], [b]) => Number(a) - Number(b)).map(([, name]) => String(name)); return []; }
 function splitFor(file: string) { const lowered = file.toLowerCase(); return ["train", "val", "valid", "test"].find((part) => lowered.includes(`/${part}/`) || lowered.startsWith(`${part}/`))?.replace("valid", "val") ?? "unassigned"; }
 
@@ -50,9 +55,14 @@ export function validateYoloZip(buffer: Buffer) {
   if (buffer.byteLength > maxArchiveBytes) return { issues: [{ level: "error" as const, code: "ARCHIVE_TOO_LARGE", message: "Archive exceeds the 512 MB upload limit." }], names: [], summary: emptySummary(), normalizedSplits: {} };
   let zip: AdmZip;
   try { zip = new AdmZip(buffer); } catch { return { issues: [{ level: "error" as const, code: "INVALID_ARCHIVE", message: "The upload is not a readable ZIP archive." }], names: [], summary: emptySummary(), normalizedSplits: {} }; }
-  const entries = zip.getEntries().filter((entry) => !entry.isDirectory);
+  let entries: ReturnType<AdmZip["getEntries"]>;
+  try { entries = zip.getEntries().filter((entry) => !entry.isDirectory); }
+  catch { return { issues: [{ level: "error" as const, code: "INVALID_ARCHIVE", message: "The upload is not a readable ZIP archive." }], names: [], summary: emptySummary(), normalizedSplits: {} }; }
   if (entries.length > maxFiles) issues.push({ level: "error", code: "TOO_MANY_FILES", message: "Archive contains too many files." });
   for (const entry of entries) if (!safeEntry(entry.entryName)) issues.push({ level: "error", code: "UNSAFE_PATH", path: entry.entryName, message: "Archive entry has an unsafe path." });
+  if (new Set(entries.map((entry) => entry.entryName.toLowerCase())).size !== entries.length) issues.push({ level: "error", code: "DUPLICATE_PATH", message: "Archive contains duplicate or case-colliding filenames." });
+  if (entries.some((entry) => !Number.isSafeInteger(entry.header.size) || entry.header.size < 0 || entry.header.size > maxEntryBytes) || entries.reduce((sum, entry) => sum + entry.header.size, 0) > maxExpandedBytes) issues.push({ level: "error", code: "EXPANDED_TOO_LARGE", message: "Archive contents exceed the safe extraction size limit." });
+  if (issues.length) return { issues, names: [], summary: emptySummary(), normalizedSplits: {} };
   const yamlEntry = entries.find((entry) => /(^|\/)data\.ya?ml$/i.test(entry.entryName));
   if (!yamlEntry) return { issues: [...issues, { level: "error" as const, code: "MISSING_DATA_YAML", message: "data.yaml was not found." }], names: [], summary: emptySummary(), normalizedSplits: {} };
   let config: Record<string, unknown> = {};
@@ -74,9 +84,10 @@ export function validateYoloZip(buffer: Buffer) {
       for (const [index, line] of lines.entries()) { const parts = line.trim().split(/\s+/).map(Number); if (parts.length !== 5 || parts.some((value) => !Number.isFinite(value))) { issues.push({ level: "error", code: "MALFORMED_ANNOTATION", path: `${label.entryName}:${index + 1}`, message: "Annotation must contain five numeric values." }); continue; }
         const [classId, x, y, width, height] = parts; if (!Number.isInteger(classId) || classId < 0 || classId >= names.length) { issues.push({ level: "error", code: "INVALID_CLASS_ID", path: label.entryName, message: "Annotation references an unknown class." }); continue; }
         if ([x, y, width, height].some((value) => value < 0 || value > 1) || x - width / 2 < 0 || x + width / 2 > 1 || y - height / 2 < 0 || y + height / 2 > 1) { issues.push({ level: "error", code: "INVALID_BOX", path: label.entryName, message: "Bounding box is not normalized or extends beyond image boundaries." }); continue; }
-        summary.objectCount++; summary.labelledImages++; summary.perClass[names[classId]] = (summary.perClass[names[classId]] ?? 0) + 1; boxes.push({ classId, x, y, width, height });
+        summary.objectCount++; summary.perClass[names[classId]] = (summary.perClass[names[classId]] ?? 0) + 1; boxes.push({ classId, x, y, width, height });
       }
     }
+    if (boxes.length > 0) summary.labelledImages++;
     if (summary.previews.length < 12) summary.previews.push({ image: image.entryName, boxes });
   }
   if (!images.length) issues.push({ level: "error", code: "NO_IMAGES", message: "No supported images were found." });

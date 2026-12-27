@@ -8,6 +8,7 @@
     "start:engine": "node scripts/start-engine.mjs",
     "start:local": "node scripts/start-local.mjs",
     "import:phase2": "tsx scripts/import-phase2.ts",
+    "demo:setup": "tsx scripts/setup-academic-demo.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

@@ -1,12 +1,26 @@
 # LocalVision AI platform improvement roadmap
 
-This roadmap starts from the working Next.js, Better Auth, Prisma/SQLite, and FastAPI platform. The real Construction PPE dataset, 50-epoch YOLO11n model, later dashboard training records, inference results, and evaluation artifacts remain authoritative. The Evaluation analytics redesign and persisted training job names are already complete; Phase 1 reconciles their presentation with the rest of the application.
+## Automatic identifier workflow — in progress
+
+Quick Test and batch jobs now accept class settings saved per model; the worker produces OCR and geometric association observations, and the Knowledge Base path performs project-scoped candidate lookup and snapshots. Real Tesseract was verified on a fictional image with fixture boxes, and isolated SQLite tests cover lookup, correction and reopening. A verified vehicle-and-plate detector and full real-image/browser acceptance are still needed. See the [progress report](reports/automatic-identifier-workflow-report.md).
+
+## Milestone 8 — final QA and release readiness
+
+Final Windows stabilization is complete and the release candidate is **ready for owner acceptance**, not yet approved for publication. The [release report](reports/final-release-readiness-report.md) records the full automated suite, isolated fresh migrations, real CPU/CUDA inference, security fixes, focused visual review and Git audit. The [manual checklist](final-acceptance-checklist.md) and [known limitations](known-limitations.md) identify the remaining Windows browser and Pop!_OS Intel CPU checks. No additional model training or Git publication occurred.
+
+- [x] P1 ZIP import extraction safety and meaningful P2/P3 UI findings fixed.
+- [x] TypeScript, lint, 45 Vitest tests, 16 Python tests, production build and fresh seven-migration database passed.
+- [x] Existing 50-epoch checkpoint produced real Windows CPU and CUDA predictions on two held-out images.
+- [ ] Owner accepts the complete Windows browser workflow and actual Pop!_OS CPU operation.
+- [ ] Owner authorizes v1.0.0 versioning, commit, tag and private publication.
+
+This roadmap starts from the working Next.js, Better Auth, Prisma/SQLite, and FastAPI platform. The real Construction PPE dataset, 50-epoch YOLO11n model, later dashboard training records, inference results, and evaluation artifacts remain authoritative. The Evaluation analytics redesign and persisted training job names are already complete. The Interactive Vision Studio implementation and API verification are recorded in [the milestone report](reports/interactive-vision-studio-report.md); owner visual acceptance remains open.
 
 ## Delivery rule
 
 Complete one phase at a time and obtain manual owner acceptance before starting the next. Preserve local databases, administrator accounts, model weights, datasets, and results. Do not retrain existing models, download datasets or Python dependencies, weaken authentication, or invent metrics or resource data. Use backward-compatible migrations when needed. Run focused tests plus TypeScript and ESLint once at the end of each implementation phase; leave lengthy browser review to the owner.
 
-## Phase 1 — Existing UI, content, and user experience (current)
+## Phase 1 — Existing UI, content, and user experience (implemented; owner review pending)
 
 **Goal:** Give every current page a consistent, accessible AI analytics interface without changing the stack or adding new business workflows.
 
@@ -30,11 +44,11 @@ Complete one phase at a time and obtain manual owner acceptance before starting 
 - [x] Focused tests and TypeScript pass succeed; ESLint passes after the preview effect correction.
 - [ ] Owner accepts the visual and interaction checklist.
 
-Phase 1 implementation includes a mobile navigation menu; shared page headers, badges, empty states, buttons, and action confirmation; dataset, image, and model artifact dropzones; real upload byte progress followed by server-processing stages; and feedback for invalid or duplicate image files. Existing Training Job names, model names, and Evaluation visuals remain the source of truth. The model import form creates a registered record; it does not validate a checkpoint or class mapping. The Image Library displays the 50 newest records, while broader search and management belong to Phase 3. Interactive image exploration remains Phase 2.
+Phase 1 implementation includes a mobile navigation menu; shared page headers, badges, empty states, buttons, and action confirmation; dataset, image, and model artifact dropzones; real upload byte progress followed by server-processing stages; and feedback for invalid or duplicate image files. Existing Training Job names, model names, and Evaluation visuals remain the source of truth. Project creation now generates valid identifiers, including for Arabic names, and reports field-level errors without clearing entries. The raw model import form creates a registered record; it does not validate a checkpoint or class mapping. Phase 3 removes the Image Library's earlier 200-record cap and adds paginated gallery controls.
 
-Phase 1 refinement adds saved project class colors, styled accessible tooltips, larger preview modals, and distinct registered/validated/inference-ready model states. Run `npx tsx scripts/backfill-class-colors.ts` once for legacy duplicate class colors; it makes a consistent SQLite backup before updating only color values. Existing raster annotations remain unchanged. The Phase 2 viewer still owns zoom, pan, interactive detection selection, and full annotation controls.
+Phase 1 refinement adds saved project class colors, styled accessible tooltips, larger preview modals, and distinct registered/validated/inference-ready model states. Run `npx tsx scripts/backfill-class-colors.ts` once for legacy duplicate class colors; it makes a consistent SQLite backup before updating only color values. Existing raster annotations remain unchanged.
 
-## Phase 2 — Interactive image and annotation viewer (after Phase 1 approval)
+## Phase 2 — Interactive image and annotation viewer (implemented; visual acceptance pending)
 
 **Goal:** Build one reusable viewer for dataset previews and analysis results; use an appropriate subset in Image Library.
 
@@ -46,13 +60,15 @@ Phase 1 refinement adds saved project class colors, styled accessible tooltips, 
 
 **Completion checklist:**
 
-- [ ] Coordinate scaling and overlay interactions have focused tests.
-- [ ] Shared viewer is used in Dataset and Results; Image Library has suitable subset.
-- [ ] Quick Test Model runs a real single-image inference from a usable model without manual batch or job setup.
+- [x] Coordinate scaling, overlap selection, class/confidence filtering and path inputs have focused tests.
+- [x] Shared viewer is used in Dataset and Results; Image Library has a preview subset.
+- [x] Quick Test Model ran two isolated HTTP CPU inferences from an existing trusted checkpoint, with real held-out images and no manual batch/job setup.
 - [ ] Keyboard and responsive behavior pass owner acceptance.
-- [ ] Existing artifact downloads and exports still work.
+- [x] Existing raster artifact access and saved Results rendering passed API verification; JSON/CSV export controls remain present.
 
-## Phase 3 — Existing platform management (after Phase 2 approval)
+Quick Test uses the existing FastAPI inference endpoint. It creates a temporary analysis job and image only when needed; successful results are retained only after an explicit save. Unsaved terminal jobs older than 24 hours are eligible for cleanup on the next Quick Test request. On Windows, an engine worker can briefly hold its log open after publishing completion; cleanup now keeps the record and retries instead of deleting it. This retry behavior and visual viewer behavior still need owner acceptance. No database migration, new Python dependency, or retraining was required.
+
+## Phase 3 — Existing platform management (implemented; owner visual acceptance pending)
 
 **Goal:** Complete appropriate management operations for existing entities without compromising history.
 
@@ -62,31 +78,52 @@ Phase 1 refinement adds saved project class colors, styled accessible tooltips, 
 
 **Completion checklist:**
 
-- [ ] Entity operation matrix and dependency checks are documented.
-- [ ] Management UI and APIs are implemented with backward-compatible migrations where necessary.
-- [ ] Focused authorization, deletion, and persistence tests pass.
+- [x] Entity operation matrix and dependency checks are documented in the [management report](reports/complete-platform-management-report.md).
+- [x] Management UI and APIs are implemented with an additive migration and a verified pre-migration SQLite backup.
+- [x] Focused tests and isolated authenticated API checks pass, including package import and real CPU inference.
 - [ ] Owner accepts workflows and data preservation.
 
-## Phase 4 — Generic knowledge base and detection linking (after Phase 3 approval)
+Projects, datasets and versions, classes, models, image sources and batches, images, jobs, and results now have the appropriate edit, archive, search, filter and history controls. Model packages move trusted weights, mappings and available evaluations without a dataset; import remains unverified until an administrator explicitly checks the source SHA-256 and loads the checkpoint through the AI engine. The System Status cleanup preview is read-only. Destructive actions reject populated projects, referenced datasets, active jobs and historically referenced images/models. Some earlier dataset ZIP uploads cannot be downloaded byte-for-byte because the old importer did not retain them; new imports do.
 
-**Goal:** Enrich detections from project-specific records without implying unsupported identification.
+The owner still needs visual and workflow acceptance on Windows and Pop!_OS. The previous isolated Windows cleanup directory and one new platform-verification directory remain after worker-log locks; an automatic policy rejected a later removal request. Their paths and the acceptance steps are in the management report. No Git commit or push was made.
 
-**Dependencies:** Phase 3 knowledge-record management and Phase 2 detection detail UI.
+## Phase 4 — Base Model Registry and Advanced Training Studio (implemented; owner acceptance pending)
 
-**Acceptance criteria:** Class-based links map a predicted class to structured knowledge. Identifier-based links require separately supported OCR/QR/barcode/serial extraction and explicit matching rules. Configurable project fields have validation and CSV import/export. Detection details distinguish matched, unmatched, and ambiguous records. Individual identity is never claimed from class detection alone. OCR or another model requires separate owner approval.
+**Goal:** Manage pretrained base weights separately from trained project models, support training initialization and configuration presets, and improve experiment monitoring. Preserve the current trusted-model and dataset contracts.
+
+**Dependencies:** Existing trusted-model and dataset contracts, installed Ultralytics 8.3.253, official YOLO11 documentation and v8.3.0 release assets. The source and license review is in the [completion report](reports/advanced-training-studio-report.md). No new large weights were downloaded; the existing local YOLO11n file was identified by its recorded checksum.
 
 **Completion checklist:**
 
-- [ ] Class and identifier linking rules are documented and testable.
-- [ ] Field management, validation, and CSV workflows are implemented.
-- [ ] Match states and evidence appear in detection details.
+- [x] Fixed official YOLO11n/s/m/l/x catalog, explicit install/progress/cancel/retry, checksum and size validation, and safe managed removal are implemented.
+- [x] New training uses Balanced Training and official weights. One Start training action checks prerequisites and creates the job. Dedicated fine-tune, resume and duplicate paths remain. Scratch and advanced configuration remain available through the API.
+- [x] Training and Evaluation use shared recorded-epoch charts, metric definitions and authenticated downloads of the original CSV. Prediction and Quick Test use visible device selection, common inference thresholds and model-specific OCR class checkboxes. See [owner acceptance](reports/owner-acceptance-refinement-report.md).
+- [ ] Confirm the simplified forms, OCR persistence, upload, viewer and chart interactions in an authenticated desktop and mobile browser.
+- [x] Existing Forklift and Construction PPE dataset preflights, one real isolated CUDA epoch, checkpoint validation, held-out test evaluation, Python/TypeScript tests, lint, typecheck and production build passed.
+- [ ] Owner accepts the Windows browser workflow, download controls, longer training and real interrupted-run resume. Pop!_OS CPU operation remains untested on its target hardware.
+
+## Phase 5 — Generic knowledge base and detection linking (implemented; owner visual acceptance pending)
+
+**Goal:** Enrich detections from project-specific records without implying unsupported identification.
+
+**Dependencies:** Existing knowledge records and Phase 2 detection detail UI.
+
+**Acceptance criteria:** Class-based links map a predicted class to structured knowledge. Manual identifier entry and direct record linking use explicit match states and preserve saved snapshots. Configurable project fields have validation and CSV import/export. Detection details distinguish model predictions from database matches. Individual identity is never claimed from class detection alone. Automated OCR, QR and barcode extraction remain a separate future extension requiring owner approval.
+
+**Completion checklist:**
+
+- [x] Class and manual identifier linking rules are documented and tested.
+- [x] Field management, record workflows, validation, and CSV preview/import/export are implemented.
+- [x] Match states and saved snapshot evidence appear in detection details.
 - [ ] Owner accepts accuracy and generic-domain behavior.
 
-## Phase 5 — Second demonstration project (after Phase 4 approval)
+The [completion report](reports/knowledge-base-and-detection-linking-report.md) records the additive migrations, verified isolated real inference and remaining visual and Linux acceptance. Quick Test retains manual links only after Save to Results; historical predictions are not rewritten. Existing saved results without a knowledge snapshot display a current lookup until explicitly refreshed. No OCR dependency, model retraining or demo data was added to the owner's project.
+
+## Phase 6 — Second demonstration project (after Phase 5 approval)
 
 **Goal:** Demonstrate database enrichment in a second real domain while preserving Construction PPE.
 
-**Dependencies:** Phase 4 acceptance and explicit owner approval of a real annotated dataset, license, and transfer/training plan.
+**Dependencies:** Phase 5 acceptance and explicit owner approval of a real annotated dataset, license, and transfer/training plan.
 
 **Acceptance criteria:** The selected product, equipment, plant, or vehicle dataset has verified licensing and usable train/validation/test splits. Reuse existing import, training, evaluation, inference, and knowledge-linking pipelines. Report actual measured results without guaranteeing a target. Do not download or train during earlier phases.
 
@@ -97,9 +134,17 @@ Phase 1 refinement adds saved project class colors, styled accessible tooltips, 
 - [ ] Separate experiment and evaluations are recorded.
 - [ ] Enriched detection demo passes owner acceptance.
 
+## Milestone 7 — End-to-end academic demo (implemented; owner acceptance pending)
+
+The optional `npm run demo:setup` workflow previews the verified Construction PPE baseline and `-- --apply` creates a separate, idempotent academic project. It shares the existing imported dataset and evaluation run, registers a trusted checkpoint, and adds class associations, clearly illustrative Knowledge Base records, a fictional manual identifier, and two held-out images. Project details now guide the next action from actual dataset, model, Knowledge Base, and result state. The [academic demo guide](academic-demo-guide.md) covers 5/10/20-minute sequences and transfer to Pop!_OS without retraining. The [completion report](reports/complete-demo-experience-report.md) separates automated verification from owner visual and Linux acceptance.
+
+- [x] Verified baseline artifacts and completed run metadata, dataset class order, held-out evaluations, and sample image provenance.
+- [x] Added explicit isolated demo setup, contextual project overview/navigation, and Knowledge Base-aware project deletion guard.
+- [ ] Owner accepts visual workflow, optional setup in the desired local database, and operation on the actual Pop!_OS workstation.
+
 ## Existing work reconciled
 
 - The Evaluation page already separates validation and held-out test data, charts real history, compares models, and provides a readable model selector. Phase 1 aligns its controls, tooltips, and feedback with the shared design.
 - Training job names already use an additive nullable column, are required for new jobs, and name new registered checkpoints. Legacy jobs and models have date-labeled fallbacks; model renaming is available.
 - FastAPI jobs, cancellation, stored artifacts, dataset import/preview, inference, and protected file routes already work. Phase 1 changes their user-facing controls and feedback, not execution behavior.
-- Create-oriented management remains intentionally limited. Phase 3 owns edit/delete/pagination and dependency-safe management beyond the existing project archive and model rename actions.
+- Phase 3 extends management without changing immutable class indices or the trained-model trust boundary. Phase 4 adds a separate official base-weight cache and experiment provenance. Phase 5 adds generic Knowledge Base records and manual detection linking; a second demonstration dataset remains deferred.

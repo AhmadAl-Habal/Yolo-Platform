@@ -1,0 +1,25 @@
+"use client";
+import { I18nText, useLanguage } from "@/components/language-provider";
+
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { VisionStudio } from "@/components/vision-studio";
+import { jobErrorMessageKey } from "@/lib/job-validation-message";
+import { formatCount, type MessageKey } from "@/lib/i18n";
+import type { VisionImage } from "@/lib/vision-viewer";
+
+type Page = { images: VisionImage[]; total: number; page: number; pageSize: number };
+export function DatasetExplorer({ versionId, classNames, counts }: { versionId: string; classNames: string[]; counts: Record<string, number> }) {
+  const { t, locale } = useLanguage();
+  const [split, setSplit] = useState<"train" | "val" | "test">("train"), [page, setPage] = useState(1), [className, setClassName] = useState("");
+  const [result, setResult] = useState<Page | null>(null), [error, setError] = useState(""), [loading, setLoading] = useState(true);
+  const [errorKey, setErrorKey] = useState<MessageKey | null>(null);
+  const [retry, setRetry] = useState(0);
+  useEffect(() => { const controller = new AbortController(); const query = new URLSearchParams({ split, page: String(page) }); if (className) query.set("class", className);
+    fetch(`/api/datasets/${versionId}/explorer?${query}`, { signal: controller.signal }).then(async (response) => { const payload = await response.json(); if (!response.ok) { if (!controller.signal.aborted) setErrorKey(jobErrorMessageKey(payload.code)); throw new Error(payload.error ?? "Could not browse this split."); } setResult(payload); }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Could not browse this split."); }).finally(() => { if (!controller.signal.aborted) setLoading(false); }); return () => controller.abort();
+  }, [versionId, split, page, className, retry]);
+  return <section className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold"><I18nText message="datasetExplorer"/></h2><p className="text-sm text-muted"><I18nText message="datasetReadOnly"/></p></div><div className="flex flex-wrap gap-2">{(["train", "val", "test"] as const).map((value) => <Button key={value} variant={split === value ? "default" : "outline"} onClick={() => { if (split === value && page === 1) return; setLoading(true); setError(""); setErrorKey(null); setSplit(value); setPage(1); }}>{t(value === "val" ? "datasetSplitValidation" : value === "train" ? "datasetSplitTrain" : "datasetSplitTest")} ({(counts[value] ?? (value === "val" ? counts.valid : undefined)) == null ? "—" : formatCount((counts[value] ?? counts.valid)!, locale)})</Button>)}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><label className="text-sm"><I18nText message="datasetAnnotatedClass"/> <select aria-label={t("accessFilterDatasetImagesByClass")} value={className} onChange={(event) => { setLoading(true); setError(""); setErrorKey(null); setClassName(event.target.value); setPage(1); }} className="ms-2 rounded-md border bg-background p-2"><option value=""><I18nText message="datasetAllClasses"/></option>{classNames.map((name) => <option key={name}>{name}</option>)}</select></label><span className="text-sm text-muted">{loading ? t("datasetLoading") : error || !result ? t("datasetImageCountUnavailable") : `${formatCount(result.total, locale)} ${t(result.total === 1 ? "resultOneImage" : "labelImages")} · ${t("labelPage")} ${formatCount(page, locale)} ${t("labelOf")} ${formatCount(Math.max(1, Math.ceil(result.total / result.pageSize)), locale)}`}</span></div>
+    {loading ? <p role="status" className="rounded-xl border bg-card p-6 text-sm text-muted"><I18nText message="datasetLoadingImages"/></p> : error ? <div role="alert" className="rounded-xl border border-red-500/40 bg-card p-6 text-sm"><p className="text-red-600 dark:text-red-400">{t(errorKey ?? "datasetBrowseFailed")}</p><details className="mt-2 text-xs"><summary>{t("datasetTechnicalDetails")}</summary><p dir="auto">{error}</p></details><Button variant="outline" className="mt-3" onClick={() => { setLoading(true); setError(""); setErrorKey(null); setRetry((value) => value + 1); }}><I18nText message="datasetTryAgain"/></Button></div> : result?.images.length ? <VisionStudio key={`${split}:${page}:${className}`} images={result.images} mode="ground-truth"/> : <p className="rounded-xl border bg-card p-6 text-sm text-muted"><I18nText message="datasetNoImages"/></p>}
+    <div className="flex justify-end gap-2"><Button variant="outline" disabled={page <= 1 || loading} onClick={() => { setLoading(true); setError(""); setErrorKey(null); setPage(page - 1); }}><I18nText message="datasetPreviousPage"/></Button><Button variant="outline" disabled={loading || !result || page * result.pageSize >= result.total} onClick={() => { setLoading(true); setError(""); setErrorKey(null); setPage(page + 1); }}><I18nText message="datasetNextPage"/></Button></div></section>;
+}

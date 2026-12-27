@@ -1,5 +1,7 @@
 # LocalVision AI — Installation & Device Transfer Guide
 
+> **Historical standalone guide.** This was drafted without access to the final source tree. Use the repository-verified [installation instructions](docs/installation.md), [README](README.md), and [owner acceptance checklist](docs/final-acceptance-checklist.md) for the proposed v1.0.0 release. Commands and example paths below are background reference if they differ.
+
 Local-first YOLO training, evaluation and image analysis platform.
 
 This guide covers a fresh Windows or Pop!_OS installation, moving trained models to another computer, and updating the code through GitHub. It targets 64-bit x86 computers. No cloud deployment, external database server, or model retraining is required for the existing demonstration.
@@ -376,7 +378,7 @@ This is the project's combined launcher. Leave the terminal open. Wait for Next.
 - [ ] Construction PPE project, dataset and imported 50-epoch model appear.
 - [ ] Evaluation opens saved validation/test metrics and plots.
 - [ ] Upload a new construction/PPE image in Image Library and give the batch a name.
-- [ ] Open Analysis Jobs, choose the imported model and uploaded image, and set Device to CPU on Intel Iris or CUDA on RTX.
+- [ ] Open Prediction Jobs, choose the imported model and uploaded image, and set Device to CPU on Intel Iris or CUDA on RTX.
 - [ ] Suggested initial inference settings: confidence 0.25, IoU 0.45.
 - [ ] Submit the analysis and wait for Completed.
 - [ ] Open Results: verify the source image, bounding boxes, labels and confidence values.

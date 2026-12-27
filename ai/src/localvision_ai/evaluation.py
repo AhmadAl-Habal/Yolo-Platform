@@ -36,7 +36,7 @@ def evaluate(weights: Path, data: Path, storage_root: Path, device: str = "cuda"
         raise FileExistsError(f"Evaluation directory already exists: {destination}")
     normalized = write_training_yaml(info, weights.parent.parent / "dataset.yaml")
     started = monotonic()
-    metrics = YOLO(str(weights)).val(data=str(normalized), split=selected, imgsz=imgsz, batch=batch,
+    metrics = YOLO(str(weights)).val(data=str(normalized), split=selected, imgsz=imgsz, batch=batch, workers=0,
                                      device=_device(device), plots=True, project=str(weights.parent.parent),
                                      name=destination.name, exist_ok=False, verbose=True)
     confusion = getattr(getattr(metrics, "confusion_matrix", None), "matrix", None)

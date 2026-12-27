@@ -92,6 +92,8 @@ model Project {
   batches     ImageBatch[]
   images      LibraryImage[]
   fields      KnowledgeField[]
+  knowledgeEntries KnowledgeEntry[]
+  knowledgeAssociations ClassKnowledgeAssociation[]
   activities  Activity[]
   jobs        Job[]
 
@@ -102,6 +104,10 @@ model Dataset {
   id        String           @id @default(cuid())
   projectId String
   name      String
+  description String?
+  license   String?
+  sourceUrl String?
+  archivedAt DateTime?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -109,6 +115,7 @@ model Dataset {
 
   @@unique([projectId, name])
   @@index([projectId])
+  @@index([projectId, archivedAt])
 }
 
 model DatasetVersion {
@@ -118,6 +125,9 @@ model DatasetVersion {
   status            String   @default("IMPORTED")
   storageKey        String
   originalFileName  String
+  description       String?
+  license           String?
+  sourceUrl         String?
   classMappingJson  String
   statisticsJson    String
   validationJson    String
@@ -135,6 +145,7 @@ model ObjectClass {
   projectId   String
   stableKey   String
   displayName String
+  label       String?
   description String?
   color       String   @default("#2563eb")
   icon        String?
@@ -143,6 +154,7 @@ model ObjectClass {
   updatedAt   DateTime @updatedAt
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   records     KnowledgeRecord[]
+  knowledgeAssociation ClassKnowledgeAssociation?
 
   @@unique([projectId, stableKey])
   @@unique([projectId, displayName])
@@ -162,6 +174,9 @@ model ModelRecord {
   artifactKey      String?
   classMappingJson String
   notes            String?
+  description      String?
+  tagsJson         String          @default("[]")
+  archivedAt       DateTime?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
   project          Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -169,6 +184,7 @@ model ModelRecord {
 
   @@unique([projectId, name, version])
   @@index([projectId, status])
+  @@index([projectId, archivedAt])
 }
 
 model ImageSource {
@@ -176,6 +192,7 @@ model ImageSource {
   projectId String
   parentId  String?
   name      String
+  description String?
   status    String       @default("ACTIVE")
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
@@ -192,6 +209,8 @@ model ImageBatch {
   projectId String
   sourceId  String?
   name      String
+  description String?
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
   images    LibraryImage[]
@@ -205,6 +224,8 @@ model LibraryImage {
   sourceId  String?
   batchId   String?
   fileName  String
+  displayName String?
+  archivedAt DateTime?
   storageKey String
   hash      String
   mimeType  String
@@ -218,6 +239,7 @@ model LibraryImage {
 
   @@unique([projectId, hash])
   @@index([projectId, createdAt])
+  @@index([projectId, archivedAt])
 }
 
 model KnowledgeField {
@@ -228,11 +250,85 @@ model KnowledgeField {
   type      String
   optionsJson String?
   required  Boolean  @default(false)
+  description String?
+  defaultJson String?
+  constraintsJson String?
+  displayOrder Int @default(0)
+  visibleInInspector Boolean @default(true)
+  searchable Boolean @default(true)
+  uniqueValue Boolean @default(false)
+  archivedAt DateTime?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@unique([projectId, key])
+}
+
+model KnowledgeEntry {
+  id String @id @default(cuid())
+  projectId String
+  name String
+  description String?
+  identifier String?
+  identifierKey String?
+  valuesJson String @default("{}")
+  archivedAt DateTime?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  associations ClassKnowledgeAssociation[]
+  detectionLinks KnowledgeDetectionLink[]
+
+  @@unique([projectId, identifierKey])
+  @@index([projectId, archivedAt, name])
+}
+
+model ClassKnowledgeAssociation {
+  id String @id @default(cuid())
+  projectId String
+  classId String @unique
+  recordId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  objectClass ObjectClass @relation(fields: [classId], references: [id], onDelete: Cascade)
+  record KnowledgeEntry @relation(fields: [recordId], references: [id], onDelete: Restrict)
+
+  @@index([projectId, recordId])
+}
+
+model KnowledgeDetectionLink {
+  id String @id @default(cuid())
+  projectId String
+  jobId String
+  imageId String
+  detectionIndex Int
+  status String
+  method String?
+  classKey String?
+  recordId String?
+  recordSnapshotJson String?
+  identifierEntered String?
+  actorId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  record KnowledgeEntry? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, imageId, detectionIndex])
+  @@index([projectId, jobId])
+}
+
+model ModelKnowledgeClassMap {
+  id String @id @default(cuid())
+  projectId String
+  modelId String
+  classIndex Int
+  classId String
+  createdAt DateTime @default(now())
+
+  @@unique([modelId, classIndex])
+  @@index([projectId, classId])
 }
 
 model KnowledgeRecord {
@@ -267,6 +363,7 @@ model Job {
   configurationJson String
   progress    Int      @default(0)
   error       String?
+  archivedAt  DateTime?
   artifactRefsJson String?
   createdAt   DateTime @default(now())
   startedAt   DateTime?
@@ -275,4 +372,5 @@ model Job {
   project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, type, state])
+  @@index([projectId, archivedAt])
 }

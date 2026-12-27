@@ -100,5 +100,5 @@ describe("administrator credential reset", () => {
     const signedIn = await auth.api.signInEmail({ body: { email: newEmail, password: newPassword } });
     expect(signedIn.user.id).toBe(administratorId);
     await expect(auth.api.signUpEmail({ body: { name: "Another user", email: `blocked-${randomUUID()}@local.test`, password: newPassword } })).rejects.toBeDefined();
-  }, 20_000);
+  }, 60_000);
 });

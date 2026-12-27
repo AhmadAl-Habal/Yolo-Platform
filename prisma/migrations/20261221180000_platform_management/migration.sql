@@ -1,0 +1,22 @@
+-- Additive management metadata. Existing IDs, mappings, statuses and artifacts remain unchanged.
+ALTER TABLE "Dataset" ADD COLUMN "description" TEXT;
+ALTER TABLE "Dataset" ADD COLUMN "license" TEXT;
+ALTER TABLE "Dataset" ADD COLUMN "sourceUrl" TEXT;
+ALTER TABLE "Dataset" ADD COLUMN "archivedAt" DATETIME;
+ALTER TABLE "DatasetVersion" ADD COLUMN "description" TEXT;
+ALTER TABLE "DatasetVersion" ADD COLUMN "license" TEXT;
+ALTER TABLE "DatasetVersion" ADD COLUMN "sourceUrl" TEXT;
+ALTER TABLE "ObjectClass" ADD COLUMN "label" TEXT;
+ALTER TABLE "ModelRecord" ADD COLUMN "description" TEXT;
+ALTER TABLE "ModelRecord" ADD COLUMN "tagsJson" TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE "ModelRecord" ADD COLUMN "archivedAt" DATETIME;
+ALTER TABLE "ImageSource" ADD COLUMN "description" TEXT;
+ALTER TABLE "ImageBatch" ADD COLUMN "description" TEXT;
+ALTER TABLE "ImageBatch" ADD COLUMN "archivedAt" DATETIME;
+ALTER TABLE "LibraryImage" ADD COLUMN "displayName" TEXT;
+ALTER TABLE "LibraryImage" ADD COLUMN "archivedAt" DATETIME;
+ALTER TABLE "Job" ADD COLUMN "archivedAt" DATETIME;
+CREATE INDEX "Dataset_projectId_archivedAt_idx" ON "Dataset"("projectId", "archivedAt");
+CREATE INDEX "ModelRecord_projectId_archivedAt_idx" ON "ModelRecord"("projectId", "archivedAt");
+CREATE INDEX "LibraryImage_projectId_archivedAt_idx" ON "LibraryImage"("projectId", "archivedAt");
+CREATE INDEX "Job_projectId_archivedAt_idx" ON "Job"("projectId", "archivedAt");

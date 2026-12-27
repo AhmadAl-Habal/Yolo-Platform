@@ -5,6 +5,11 @@ import { createPortal } from "react-dom";
 
 export function Tooltip({ label, content, children, className = "" }: { label: string; content: ReactNode; children: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
+  const show = (element: HTMLButtonElement) => {
+    setDialog(element.closest("dialog"));
+    setOpen(true);
+  };
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -34,7 +39,7 @@ export function Tooltip({ label, content, children, className = "" }: { label: s
     document.addEventListener("pointerdown", outside);
     return () => { window.removeEventListener("resize", position); window.removeEventListener("scroll", position, true); window.removeEventListener("keydown", close); document.removeEventListener("pointerdown", outside); if (hideTimer.current !== null) window.clearTimeout(hideTimer.current); };
   }, [open]);
-  return <><button ref={trigger} type="button" aria-label={label} aria-describedby={open ? id : undefined} aria-expanded={open} className={`inline-flex cursor-help items-center justify-center rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`} onMouseEnter={() => { cancelHide(); setOpen(true); }} onMouseLeave={scheduleHide} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} onClick={(event) => { event.stopPropagation(); setOpen(true); }}>{children}</button>
-    {open && createPortal(<div ref={panel} id={id} role="tooltip" onMouseEnter={cancelHide} onMouseLeave={scheduleHide} className="fixed z-[70] max-h-[calc(100vh-1.5rem)] overflow-y-auto whitespace-normal rounded-xl border border-border bg-card p-4 text-left text-xs font-normal leading-5 text-foreground shadow-2xl dark:shadow-black/40" style={{ visibility: "hidden" }}>{content}</div>, document.body)}
+  return <><button ref={trigger} type="button" aria-label={label} aria-describedby={open ? id : undefined} aria-expanded={open} className={`inline-flex cursor-help items-center justify-center rounded-md outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`} onMouseEnter={event => { cancelHide(); show(event.currentTarget); }} onMouseLeave={scheduleHide} onFocus={event => show(event.currentTarget)} onBlur={() => setOpen(false)} onClick={(event) => { event.stopPropagation(); show(event.currentTarget); }}>{children}</button>
+    {open && createPortal(<div ref={panel} id={id} role="tooltip" onMouseEnter={cancelHide} onMouseLeave={scheduleHide} className="fixed z-[70] max-h-[calc(100vh-1.5rem)] overflow-y-auto whitespace-normal rounded-xl border border-border bg-card p-4 text-start text-xs font-normal leading-5 text-foreground shadow-2xl dark:shadow-black/40" style={{ visibility: "hidden" }}>{content}</div>, dialog ?? document.body)}
   </>;
 }
