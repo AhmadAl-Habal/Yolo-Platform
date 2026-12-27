@@ -142,6 +142,12 @@ The optional `npm run demo:setup` workflow previews the verified Construction PP
 - [x] Added explicit isolated demo setup, contextual project overview/navigation, and Knowledge Base-aware project deletion guard.
 - [ ] Owner accepts visual workflow, optional setup in the desired local database, and operation on the actual Pop!_OS workstation.
 
+## Future milestone · People, Vehicles and License Plates
+
+The current Vehicle Registry template stores one fictional or authorized registration per project record. Detection links retain reviewed snapshots. Before building dedicated pages, evaluate how to represent separate people, vehicles and registrations with project-scoped keys, time-bounded plate assignments, ownership history, shared vehicles and an auditable correction history. Define authorization, retention, export and redaction for personal fields first.
+
+Plan an opt-in mapping from existing custom fields. Preview collisions and transfers, preserve historical detection snapshots, test rollback on a verified backup and keep generic projects usable. Link the eventual detail pages to image and detection history. Never infer identity or ownership from a detector class or an OCR score.
+
 ## Existing work reconciled
 
 - The Evaluation page already separates validation and held-out test data, charts real history, compares models, and provides a readable model selector. Phase 1 aligns its controls, tooltips, and feedback with the shared design.

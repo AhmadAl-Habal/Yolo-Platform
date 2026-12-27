@@ -1,3 +1,4 @@
+import { checkedReview, snapshotData, type LinkChange, type ReviewedLink } from "@/server/knowledge/review";
 import { headers } from "next/headers";
 import { publicJobError } from "@/server/ai/public-job-error";
 import { NextResponse } from "next/server";
@@ -8,6 +9,8 @@ import { quickTestConfig } from "@/server/quick-test";
 import { classColorsByName } from "@/lib/class-colors";
 import { identifierMatch, knowledgeForPredictions, modelClassColors, snapshotPredictions, type PredictionInput } from "@/server/knowledge/linking";
 import { parseValues } from "@/lib/knowledge";
+
+class ReviewConflict extends Error {}
 
 type Context = { params: Promise<{ id: string }> };
 async function find(id: string) { const job = await db.job.findUnique({ where: { id } }); return job && quickTestConfig(job.configurationJson) ? job : null; }
@@ -39,28 +42,48 @@ export async function PATCH(request: Request, context: Context) {
   if (!current || current.state !== "COMPLETED" || !current.artifactRefsJson) return NextResponse.json({ code: "QUICK_NOT_COMPLETED", error: "Wait for a successful result before saving." }, { status: 409 });
   const config = quickTestConfig(current.configurationJson)!;
   if (!config.saved) {
-    const body = await request.json().catch(() => ({})) as { manualLinks?: Array<{ imageId: string; detectionIndex: number; identifier?: string; recordId?: string; action?: string }> };
+    const body = await request.json().catch(() => null) as { manualLinks?: LinkChange[] } | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ code: "QUICK_LINK_INVALID" }, { status: 400 });
     const changes = body.manualLinks ?? [];
     if (!Array.isArray(changes) || changes.length > 100) return NextResponse.json({ code: "QUICK_TOO_MANY_LINKS", error: "Too many manual links." }, { status: 400 });
     const refs = JSON.parse(current.artifactRefsJson) as { predictions?: PredictionInput };
-    const prepared = [];
+    const prepared: { change: LinkChange; link: ReviewedLink; classKey: string }[] = [];
     for (const change of changes) {
+      if (!change || typeof change.imageId !== "string") return NextResponse.json({ code: "QUICK_LINK_INVALID" }, { status: 400 });
       const image = refs.predictions?.images.find((item) => item.imageId === change.imageId);
       if (!image || !Number.isInteger(change.detectionIndex) || change.detectionIndex < 0 || change.detectionIndex >= image.detections.length) return NextResponse.json({ code: "QUICK_DETECTION_UNAVAILABLE", error: "A selected detection is no longer available." }, { status: 400 });
-      let link: { status: string; method: string | null; recordId: string | null; recordName: string | null; description: string | null; values: Record<string, unknown>; identifierEntered?: string | null };
+      let link: ReviewedLink;
       if (change.action === "unlink") link = { status: "unmatched", method: "manual", recordId: null, recordName: null, description: null, values: {} };
       else if (change.action === "refresh") { const view = await knowledgeForPredictions(current.projectId, config.modelId, { images: [image] }); link = view.links[`0:${change.detectionIndex + 1}`]; }
-      else if (change.recordId) { const record = await db.knowledgeEntry.findFirst({ where: { id: change.recordId, projectId: current.projectId, archivedAt: null } }); if (!record) return NextResponse.json({ code: "QUICK_RECORD_UNAVAILABLE", error: "A linked record is unavailable in this project." }, { status: 400 }); link = { status: "manually-linked", method: "manual", recordId: record.id, recordName: record.name, description: record.description, values: parseValues(record.valuesJson) }; }
-      else if (change.identifier && change.identifier.length <= 160) { link = await identifierMatch(current.projectId, change.identifier); link.identifierEntered = change.identifier.trim(); }
+      else if (change.recordId) { const record = await db.knowledgeEntry.findFirst({ where: { id: change.recordId, projectId: current.projectId, archivedAt: null } }); if (!record) return NextResponse.json({ code: "QUICK_RECORD_UNAVAILABLE", error: "A linked record is unavailable in this project." }, { status: 400 }); link = { status: "manually-linked", method: "manual", recordId: record.id, recordIdentifier: record.identifier, recordName: record.name, description: record.description, values: parseValues(record.valuesJson) }; }
+      else if (typeof change.identifier === "string" && change.identifier.trim() && change.identifier.length <= 160) {
+        link = await identifierMatch(current.projectId, change.identifier, image.identifierObservations?.some(item => item.detectionIndex === change.detectionIndex)); link.identifierEntered = change.identifier.trim(); }
       else return NextResponse.json({ code: "QUICK_LINK_INVALID", error: "A manual link is invalid." }, { status: 400 });
+      if (change.expectedRecordId && link.recordId !== change.expectedRecordId)
+        return NextResponse.json({ code: "QUICK_RECORD_UNAVAILABLE" }, { status: 409 });
       prepared.push({ change, link, classKey: String(image.detections[change.detectionIndex].classIndex) });
     }
     await snapshotPredictions(current.id);
-    await db.$transaction([
-      ...prepared.map(({ change, link, classKey }) => db.knowledgeDetectionLink.upsert({ where: { jobId_imageId_detectionIndex: { jobId: current.id, imageId: change.imageId, detectionIndex: change.detectionIndex } }, update: { status: link.status, method: link.method, recordId: link.recordId, identifierEntered: link.identifierEntered ?? null, actorId: session.user.id, recordSnapshotJson: link.recordId ? JSON.stringify({ name: link.recordName, description: link.description, values: link.values }) : null, createdAt: new Date() }, create: { projectId: current.projectId, jobId: current.id, imageId: change.imageId, detectionIndex: change.detectionIndex, classKey, status: link.status, method: link.method, recordId: link.recordId, identifierEntered: link.identifierEntered ?? null, actorId: session.user.id, recordSnapshotJson: link.recordId ? JSON.stringify({ name: link.recordName, description: link.description, values: link.values }) : null } })),
-      db.job.update({ where: { id: current.id }, data: { configurationJson: JSON.stringify({ ...config, saved: true }) } }),
-    ]);
+    await db.$transaction(async tx => {
+      const updated = await tx.job.updateMany({ where: { id: current.id, configurationJson: current.configurationJson, artifactRefsJson: current.artifactRefsJson }, data: { configurationJson: JSON.stringify({ ...config, saved: true }) } });
+      if (!updated.count) {
+        const latest = await tx.job.findUnique({ where: { id: current.id } });
+        if (latest && quickTestConfig(latest.configurationJson)?.saved) return;
+        throw new Error("Concurrent review");
+      }
+      for (const { change, link, classKey } of prepared) {
+        const key = { jobId: current.id, imageId: change.imageId, detectionIndex: change.detectionIndex };
+        const image = refs.predictions?.images.find(item => item.imageId === change.imageId);
+        const checked = await checkedReview(tx, current.projectId, image, change, link);
+        if (!checked) throw new ReviewConflict();
+        const data = snapshotData(checked, session.user.id);
+        await tx.knowledgeDetectionLink.upsert({ where: { jobId_imageId_detectionIndex: key },
+          update: { ...data, createdAt: new Date() }, create: { ...data, ...key, classKey, projectId: current.projectId } });
+      }
+    });
   }
   return NextResponse.json({ saved: true, resultUrl: `/results/${current.id}` });
-  } catch { console.error("Quick Test save failed", { category: "QUICK_SAVE_FAILED" }); return NextResponse.json({ code: "QUICK_SAVE_FAILED", error: "Could not save the Quick Test result. Try again." }, { status: 500 }); }
+  } catch (error) {
+    if (error instanceof ReviewConflict) return NextResponse.json({ code: "QUICK_RECORD_UNAVAILABLE" }, { status: 409 });
+    console.error("Quick Test save failed", { category: "QUICK_SAVE_FAILED" }); return NextResponse.json({ code: "QUICK_SAVE_FAILED", error: "Could not save the Quick Test result. Try again." }, { status: 500 }); }
 }

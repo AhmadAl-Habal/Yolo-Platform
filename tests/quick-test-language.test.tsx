@@ -2,7 +2,7 @@
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
+vi.mock("next/link", () => ({ default: ({ children, href }: { href: string; children: React.ReactNode }) => <a href={href}>{children}</a> }));
 vi.mock("next/image", () => ({ default: () => null }));
 
 vi.mock("@/components/result-viewer", () => ({ ResultViewer: () => null }));
@@ -56,5 +56,32 @@ describe("Quick Test language", () => {
     expect(element.textContent).toContain("Owner model");
     expect(element.textContent).toContain("vehicle");
     act(() => root.unmount()); element.remove(); vi.unstubAllGlobals();
+  });
+  it("uses the selected model project and saves a completed result only once", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    const completed = { id:"q", state:"COMPLETED", progress:100, predictions:{images:[]}, saved:false };
+    let saves = 0;
+    vi.stubGlobal("fetch", vi.fn(async (url:string, init?:RequestInit) => {
+      if (init?.method === "PATCH") { saves++; return Response.json({saved:true}); }
+      if (url.endsWith("/quick-tests/q")) return Response.json({...completed,saved:!!saves});
+      return Response.json({ health:{status:"ready"},hardware:{devices:[]},classes:[] });
+    }));
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL:vi.fn(() => "blob:test"),revokeObjectURL:vi.fn() }));
+    vi.mocked(uploadFormData).mockResolvedValueOnce({ok:true,status:200,body:{ jobId:"q" },headers:new Headers()});
+    const el = document.createElement("div"); document.body.append(el); const root = createRoot(el);
+    await act(async () => root.render(<QuickTestModel initialModelId="vehicle" models={[
+      {id:"ppe",name:"PPE",project:"First",projectId:"aa",classes:[]},
+      {id:"vehicle",name:"Car",project:"Cars",projectId:"bb",classes:["car","plate"]}]}/>));
+    expect(el.querySelector('a[href="/knowledge-base?project=bb"]')).toBeTruthy();
+    await act(async () => [...el.querySelectorAll("button")].find(b=>b.textContent==="Fixture image")!.click());
+    await act(async () => { el.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); });
+    expect(el.textContent).toContain("100%");
+    expect(el.textContent).not.toMatch(/temporary/i);
+    const save = [...el.querySelectorAll("button")].find(b=>/save to results/i.test(b.textContent!))!;
+    await act(async () => { save.click(); save.click(); });
+    expect(saves).toBe(1);
+    expect(el.querySelector('a[href="/results/q"]')).toBeTruthy();
+    expect(el.textContent).not.toMatch(/save to results/i);
+    act(() => root.unmount()); el.remove(); vi.unstubAllGlobals();
   });
 });

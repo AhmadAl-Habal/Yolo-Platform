@@ -35,6 +35,8 @@ next-env.d.ts
 
 # Python environments, caches, and package metadata.
 .venv/
+.venv-*/
+.venv_*/
 venv/
 env/
 ENV/
@@ -54,6 +56,19 @@ __pycache__/
 .ipynb_checkpoints/
 .cache/
 pip-wheel-metadata/
+
+# Local OCR resources, experiment inputs and temporary QA workspaces.
+.rapidocr/
+rapidocr_models/
+.rapidocr_cache/
+.EasyOCR/
+.paddleocr/
+tessdata/
+*.traineddata
+incoming-datasets/
+/qa-tmp/
+/test-results/
+/playwright-report/
 
 # Local databases and backups.
 *.db

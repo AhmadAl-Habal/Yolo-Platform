@@ -105,6 +105,12 @@ npm run start:local
 
 Open `http://localhost:3000/sign-in`. The launcher finds `ai/.venv/bin/python` itself. Choose CPU for inference. The owner must verify performance on the actual Intel machine.
 
+## Vehicle OCR on an existing workstation
+
+Use the [Pop!_OS update and private transfer instructions](reports/github-and-popos-update-readiness.md) for a working Intel installation. Keep its database, administrator, local secrets and Python 3.11 environment. The guide covers verified backup, CPU dependencies, optional OCR packages, migration checks, model validation and the pickup test. The [vehicle review report](reports/owner-ocr-knowledge-base-refinement-report.md) documents the expected review flow.
+
+On a new installation the base application can run without OCR. After the shared Python dependencies, install the optional `ai/requirements/ocr-experimental.txt` profile in the same virtual environment to enable RapidOCR. Set `LOCALVISION_OCR_BACKEND=rapidocr` in the local .env and restart both services. The Windows command for an environment that needs the package is `& '.\ai\.venv\Scripts\python.exe' -m pip install -r ai/requirements/ocr-experimental.txt`. For Tesseract or consensus, install Tesseract with English data and configure an executable on this machine or put it on PATH.
+
 ## Demo and existing model
 
 The [academic demo guide](academic-demo-guide.md) describes a read-only preview (`npm run demo:setup`) and an explicit `npm run demo:setup -- --apply` that creates a separate demo project. First transfer the licensed dataset ZIP and completed run bundle into the [exact relative paths and checksums in README](../README.md#transfer-and-register-the-completed-50-epoch-experiment), then run `npm run import:phase2` (`npm.cmd` on Windows). This registers the 50-epoch model, ordered 12-class mapping, and existing validation/test artifacts without training. Alternatively, import a portable model package in Model Registry, supply the independently recorded source checksum, validate the checkpoint with the engine, then run inference. A package alone does not transfer the dataset or Knowledge Base.
@@ -125,8 +131,8 @@ npm.cmd run start:local
 ```
 
 ```bash
-# Pop!_OS, from the existing clone
-npx tsx scripts/backup-db.ts
+# Pop!_OS with unchanged Python dependencies. For OCR use the guide above.
+./node_modules/.bin/tsx scripts/backup-db.ts
 git pull --ff-only
 npm ci
 npm run setup

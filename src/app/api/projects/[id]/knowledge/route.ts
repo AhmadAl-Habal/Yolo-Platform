@@ -1,3 +1,4 @@
+import { applyVehicleTemplate, VehicleConflict } from "@/server/knowledge/vehicle-template";
 import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { db } from "@/server/db/client";
@@ -17,6 +18,11 @@ export async function GET(request: Request, ctx: Ctx) {
   const access = await managementAccess(request); if (access.error) return access.error;
   const id = (await ctx.params).id; if (!await project(id)) return NextResponse.json({ code: "PROJECT_NOT_FOUND", error: "Project not found." }, { status: 404 });
   const url = new URL(request.url), { search, state, where } = filters(url);
+  if (url.searchParams.get("choices") === "active") {
+    const recordChoices = await db.knowledgeEntry.findMany({ where: { projectId: id, archivedAt: null },
+      select: { id: true, name: true, identifier: true }, orderBy: { name: "asc" } });
+    return NextResponse.json({ recordChoices }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const fields = await schema(id);
   if (url.searchParams.get("record")) { const record = await db.knowledgeEntry.findFirst({ where: { id: url.searchParams.get("record")!, projectId: id } }); return record ? NextResponse.json({ ...record, values: parseValues(record.valuesJson) }) : NextResponse.json({ code: "RECORD_NOT_FOUND", error: "Record not found in this project." }, { status: 404 }); }
   if (url.searchParams.get("format") === "template") return new Response(csvRows([["name", "description", "identifier", ...fields.map((field) => field.key)]]), { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="knowledge-template.csv"' } });
@@ -31,7 +37,7 @@ export async function GET(request: Request, ctx: Ctx) {
     db.knowledgeEntry.findMany({ where: { projectId: id, ...where }, orderBy: { [sort]: sort === "name" ? "asc" : "desc" } }),
     db.objectClass.findMany({ where: { projectId: id }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, color: true, active: true } }),
     db.classKnowledgeAssociation.findMany({ where: { projectId: id }, select: { classId: true, recordId: true } }),
-    db.knowledgeEntry.findMany({ where: { projectId: id, archivedAt: null }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    db.knowledgeEntry.findMany({ where: { projectId: id, archivedAt: null }, select: { id: true, name: true, identifier: true }, orderBy: { name: "asc" } }),
   ]);
   const filtered = allRecords.filter((record) => matchesSearch(record, search, fields));
   return NextResponse.json({ fields, records: filtered.slice((page - 1) * 20, page * 20).map((record) => ({ ...record, values: parseValues(record.valuesJson) })), total: filtered.length, page, pageSize: 20, classes, associations, recordChoices, filters: { search, state } });
@@ -63,6 +69,7 @@ export async function POST(request: Request, ctx: Ctx) {
     const body = await request.json().catch(() => { throw new InputError("The request is invalid.", {}, {}, "INVALID_REQUEST"); }) as Payload;
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new InputError("The request is invalid.", {}, {}, "INVALID_REQUEST");
     const action = str(body.action, 40);
+    if (action === "vehicle.template") return NextResponse.json(await applyVehicleTemplate(projectId));
     if (action === "field.reorder") { const fields = await schema(projectId); const index = fields.findIndex((item) => item.id === str(body.id)); const next = index + Number(body.direction); if (index < 0 || ![-1, 1].includes(Number(body.direction)) || next < 0 || next >= fields.length) throw new InputError("This field cannot move further.", {}, {}, "FIELD_MOVE_BLOCKED"); [fields[index], fields[next]] = [fields[next], fields[index]]; await db.$transaction(fields.map((field, position) => db.knowledgeField.update({ where: { id: field.id }, data: { displayOrder: position } }))); return NextResponse.json({ reordered: true }); }
     if (action === "field.create" || action === "field.update") {
       const key = typeof body.key === "string" ? body.key.trim().toLowerCase() : ""; const label = typeof body.label === "string" ? body.label.trim() : ""; const type = str(body.type, 30);
@@ -141,6 +148,7 @@ export async function POST(request: Request, ctx: Ctx) {
     }
     throw new InputError("Choose a supported Knowledge Base action.", {}, {}, "ACTION_UNSUPPORTED");
   } catch (error) {
+    if (error instanceof VehicleConflict) return NextResponse.json({ code: "VEHICLE_CONFLICT", error: "Incompatible vehicle fields." }, { status: 409 });
     if (error instanceof InputError) return NextResponse.json({ code: error.code ?? "KNOWLEDGE_VALIDATION_FAILED", error: error.message, fields: error.fields, fieldCodes: error.fieldCodes }, { status: 400 });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return NextResponse.json({ code: "DUPLICATE_KEY", error: "That key or identifier already exists in this project." }, { status: 409 });
     console.error("Knowledge action failed", { category: "KNOWLEDGE_ACTION_FAILED" });

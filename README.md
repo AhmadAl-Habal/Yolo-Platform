@@ -2,15 +2,24 @@
 
 LocalVision AI is a local object detection platform. Next.js manages projects, datasets, models, authentication, and saved results. The FastAPI engine runs YOLO11 training, evaluation, and inference. Public registration is disabled.
 
+## Vehicle and plate review
+
+Open **Model Registry → License Plate Recognition (OCR)** on a compatible validated model. Save the plate and vehicle roles. Follow its **Knowledge Base** link and verify the displayed project. In a new project, **Fields → Apply Vehicle Registry template** adds the seven owner and vehicle fields. Use the record identifier for the plate. The Windows vehicle project already has these fields and the fictional record.
+
+In **Prediction** or **Quick Test**, select the model and image. Readable plates prefill the inspector and search the current project. Compare the plate crop, vehicle and suggested record, correct the text if needed, then choose **Confirm record link**. In Quick Test choose **Save to Results**. Saved links retain the reviewed details. A single OCR engine can suggest a record. Automatic links still require the stricter consensus and association checks.
+
+- [Windows pickup demonstration and verified results](docs/reports/owner-ocr-knowledge-base-refinement-report.md)
+- [Update an existing Pop!_OS CPU installation, enable RapidOCR and import the private demonstration](docs/reports/github-and-popos-update-readiness.md)
+
 **License Plate Recognition (OCR)** uses a trusted vehicle and plate detector and the locally configured OCR engine. Check the suggested plate and vehicle classes against the model labels. Toggle recognition and choose **Save model settings** to persist the choice for that model. Keep each class in one role. Ambiguous mappings need review. Unrelated models have no OCR panel. Check every plate against the original image before linking it to a record. A detector score or an OCR suggestion alone cannot verify identity.
 
 **Release status:** This iteration is still under review and has not been tagged or published. Full Arabic coverage and authenticated visual acceptance remain incomplete. See the [release readiness report](docs/reports/final-release-readiness-report.md), [installation guide](docs/installation.md), [manual acceptance checklist](docs/final-acceptance-checklist.md), and [known limitations](docs/known-limitations.md).
 
 ## Language and vehicle records
 
-Use the language selector on sign-in or in the header to switch English and Arabic. The choice is stored in a local browser cookie, independently of the theme; Arabic uses right-to-left layout. **Arabic support is incomplete:** navigation, sign-in, selected page headings and parts of Prediction are translated, while many forms, results, messages and controls remain in English. Do not treat it as a complete Arabic release. Project names, identifiers, uploaded filenames and stored records are not translated.
+Use the language selector on sign-in or in the header to switch English and Arabic. The choice is stored in a local browser cookie, independently of the theme; Arabic uses right-to-left layout. See [bilingual coverage](docs/reports/bilingual-product-refinement-report.md) for the route checklist. Authenticated visual acceptance is pending. Project names, identifiers, uploaded filenames and stored records are not translated.
 
-The Knowledge Base belongs to each project. For an owner-controlled fictional vehicle demonstration, follow the explicit [vehicle demo instructions](docs/reports/final-owner-handoff.md#reproducible-windows-demonstration); no records are created until the owner chooses to add them. YOLO detects objects, OCR suggests text, and the user reviews a plate before matching a fictional record. Reliable automatic plate-to-record matching has not been demonstrated.
+Each project has a separate Knowledge Base. The [prepared pickup example](docs/reports/owner-ocr-knowledge-base-refinement-report.md) shows automatic candidate lookup followed by a reviewed record link. This example does not establish the reliability of unattended matching. A fresh clone has no local demo records.
 
 The installation profiles are **Windows 11 with NVIDIA CUDA** for training and inference, and **Pop!_OS on Intel hardware with CPU-only PyTorch** for inference. The Pop!_OS profile still needs acceptance testing on that workstation. Run commands from the repository root. Each computer keeps its own `.env`, SQLite database, virtual environment, and `storage/files` directory.
 
@@ -193,7 +202,7 @@ npm.cmd run start:local
 # Pop!_OS:
 git pull --ff-only
 npm ci
-npx tsx scripts/backup-db.ts
+./node_modules/.bin/tsx scripts/backup-db.ts
 npm run setup
 npm run start:local
 ```
@@ -231,7 +240,7 @@ See the [Phase 3 integration report](docs/reports/phase-3-ai-integration-report.
 
 The authenticated **Knowledge Base** page lets each project configure structured fields, create and manage records, associate one general record with each class, and preview/import/export UTF-8 CSV. Supported fields include short/long text, integer, decimal, boolean, date, HTTP(S) URL, email, select and identifier. Records can be edited, duplicated, archived and restored. Permanent deletion is blocked when a class or saved detection refers to the record. CSV import validates the entire file and commits all rows together; it never overwrites an existing record. A template and filtered export are available from the page.
 
-Quick Test and saved Results show configured information in the selected detection inspector. A class association describes the **category** detected by YOLO. Entering an identifier or explicitly linking a record is a separate user action. YOLO does not read text, recognize a unique physical asset, or assign a database match confidence. The result keeps the original model predictions and stores a separate Knowledge Base snapshot when saved. Editing or archiving a record does not rewrite that snapshot. Older saved results without snapshots show a current lookup until an explicit **Refresh class link** action saves one.
+Quick Test and saved Results show configured information in the selected detection inspector. A class association describes the **category** detected by YOLO. Plate OCR can prefill an identifier and suggest a specific record in that project. You can correct the reading, repeat the lookup or explicitly link a record. YOLO does not read text, recognize a unique physical asset, or assign a database match confidence. The result keeps the original model predictions and stores a separate Knowledge Base snapshot when saved. Editing or archiving a record does not rewrite that snapshot. Older saved results without snapshots show a current lookup until an explicit **Refresh class link** action saves one.
 
 Before pulling this update on a computer with an existing local database, stop the services and create a consistent backup. The backup script verifies SQLite integrity and saves the copy under ignored `storage/backups`. Then apply the additive migrations and regenerate Prisma Client:
 
@@ -245,7 +254,8 @@ npm.cmd run start:local
 ```
 
 ```bash
-# Pop!_OS, from ~/Projects/Yolo-Platform
+# Pop!_OS, source-only update with unchanged Python dependencies.
+# For the vehicle demo use docs/reports/github-and-popos-update-readiness.md.
 npx tsx scripts/backup-db.ts
 git pull --ff-only
 npm ci

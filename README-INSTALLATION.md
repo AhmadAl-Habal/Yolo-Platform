@@ -1,5 +1,7 @@
 # LocalVision AI — Installation & Device Transfer Guide
 
+For the current vehicle demonstration, use the [verified Windows workflow](docs/reports/owner-ocr-knowledge-base-refinement-report.md) and the [existing Pop!_OS update and transfer guide](docs/reports/github-and-popos-update-readiness.md).
+
 > **Historical standalone guide.** This was drafted without access to the final source tree. Use the repository-verified [installation instructions](docs/installation.md), [README](README.md), and [owner acceptance checklist](docs/final-acceptance-checklist.md) for the proposed v1.0.0 release. Commands and example paths below are background reference if they differ.
 
 Local-first YOLO training, evaluation and image analysis platform.

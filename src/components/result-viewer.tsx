@@ -1,12 +1,13 @@
 "use client";
-import { useState } from "react";
+import { KnowledgeLink, scopedHref, useProjectScope } from "./project-context";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { InfoTooltip } from "@/components/ui/info-tooltip";
 import { VisionStudio } from "@/components/vision-studio";
-import { formatCount, type MessageKey } from "@/lib/i18n";
+import { formatCount } from "@/lib/i18n";
 import { jobErrorMessageKey } from "@/lib/job-validation-message";
-import { csvRows } from "@/lib/knowledge";
+import { csvRows, identifierKey } from "@/lib/knowledge";
 import type { KnowledgeDisplay, KnowledgeView } from "@/server/knowledge/linking";
 import type { VisionImage } from "@/lib/vision-viewer";
 import { useLanguage } from "@/components/language-provider";
@@ -17,65 +18,248 @@ type OcrResult = { status: string; text: string; confidence: number | null; engi
 type ResultImage = { imageId?: string; annotatedKey?: string; width: number; height: number; processingMilliseconds: number; detections: Detection[]; identifierObservations?: Array<{ detectionIndex: number; ocr: OcrResult; normalizedIdentifier: string; association: { status: string; vehicleIndex: number | null }; vehicleDetectionIndices?: number[]; manualAssociation?: { vehicleIndex: number | null }; lastOcrRetry?: OcrResult }> };
 export type Predictions = { images: ResultImage[]; imageCount?: number; detectionCount?: number; durationSeconds?: number; device?: string };
 type ImageInfo = Record<string, { fileName: string; source?: string; batch?: string }>;
-export type ManualLink = { imageId: string; detectionIndex: number; identifier?: string; recordId?: string; action?: string };
+export type ManualLink = import("@/server/knowledge/review").LinkChange;
 function download(name: string, content: string, type: string) { const link = document.createElement("a"); link.href = URL.createObjectURL(new Blob([content], { type })); link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 1000); }
 
-function OcrRetry({ jobId, imageId, detectionIndex, initial }: { jobId: string; imageId: string; detectionIndex: number; initial?: OcrResult }) {
+type Observation = NonNullable<ResultImage["identifierObservations"]>[number];
+type Choice = { id: string; name: string; identifier?: string | null };
+type Action = "association" | "ocr" | "lookup" | "direct" | "choices" | "confirm" | "manage";
+const inputClass = "mt-1 block w-full min-w-0 rounded-md border bg-background p-2 text-sm";
+const panel = "min-w-0 space-y-2 rounded-xl border bg-background p-3 text-sm [&_button]:h-auto [&_button]:min-h-9 [&_button]:max-w-full [&_button]:py-1.5";
+function score(value?: number | null) {
+  return value == null ? "—" : (100 * value).toFixed(2) + "%";
+}
+
+function RecordCard({ record, knowledge, title }: { record: KnowledgeDisplay; knowledge: KnowledgeView; title: string }) {
+  const { t, locale } = useLanguage();
+  const tr = (key: ViewerText) => viewerText(locale, key);
+  return <article className="min-w-0 space-y-2 rounded-lg border bg-card p-3 [overflow-wrap:anywhere]">
+    <p className="text-xs font-semibold text-blue-700 dark:text-blue-300">{title}</p>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <bdi className="font-semibold">{record.recordName}</bdi>
+      {record.recordIdentifier && <bdi className="rounded-md border px-2 font-mono font-bold">{record.recordIdentifier}</bdi>}
+    </div>
+    {record.description && <p dir="auto" className="text-xs text-muted">{record.description}</p>}
+    <dl className="grid grid-cols-2 gap-2 border-t pt-2">
+      {knowledge.fields.filter(field => field.visibleInInspector && record.values[field.key] != null).map(field =>
+        <div className="min-w-0" key={field.key}><dt className="text-xs text-muted"><bdi>{field.label}</bdi></dt><dd className="font-medium"><bdi>{String(record.values[field.key])}</bdi></dd></div>)}
+    </dl>
+    {record.recordId && <KnowledgeLink projectId={knowledge.projectId} recordId={record.recordId}/>}
+    {record.historical && <details className="text-xs text-muted"><summary className="cursor-pointer">{tr("Saved link snapshot")}</summary>
+      {record.linkedAt && <p>{new Date(record.linkedAt).toLocaleString(locale)}</p>}
+      {record.identifierEntered && <p>{tr("Lookup identifier")} · <bdi>{record.identifierEntered}</bdi></p>}
+      <p>{tr("Editing the record does not change this result.")}</p>
+    </details>}
+    {record.method === "automatic-ocr" && <p className="text-xs">{t("reviewCheck")}</p>}
+  </article>;
+}
+
+function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge, observation, link, suggestion, temporary, staged,
+  saving, saveError, onBusy, onLink, onSave, onObservation }: {
+  jobId: string; imageId: string; detectionIndex: number; detections: Detection[]; knowledge: KnowledgeView;
+  observation?: Observation; link?: KnowledgeDisplay; suggestion?: KnowledgeDisplay; temporary: boolean; staged: boolean;
+  saving?: boolean; saveError?: string; onBusy: (busy: boolean) => void; onSave?: () => void;
+  onLink: (result: KnowledgeDisplay, change: ManualLink) => void;
+  onObservation: (result: Observation) => void;
+}) {
+  const { locale, t } = useLanguage();
+  const tr = (key: ViewerText) => viewerText(locale, key);
+  const reading = observation?.lastOcrRetry ?? observation?.ocr;
+  const associated = observation?.manualAssociation ?? observation?.association;
+  const [vehicle, setVehicle] = useState(String(associated?.vehicleIndex ?? ""));
+  const [identifier, setIdentifier] = useState((link?.method === "identifier" && link.identifierEntered) || reading?.text || "");
+  const [candidate, setCandidate] = useState<KnowledgeDisplay | undefined>(link?.recordId ? undefined : suggestion);
+  const [records, setRecords] = useState<Choice[] | null>(null);
+  const [query, setQuery] = useState("");
+  const [choice, setChoice] = useState("");
+  const [pending, setPending] = useState<Action | null>(null);
+  const [feedback, setFeedback] = useState<{ action: Action; message: string; error?: boolean } | null>(null);
+  const lock = useRef(false);
+  const target = { jobId, imageId, detectionIndex };
+  const busy = !!pending || saving;
+  const filtered = records?.filter(row => [row.name, row.identifier].some(value => value?.toLowerCase().includes(query.trim().toLowerCase())));
+  const selected = filtered?.find(item => item.id === choice);
+  const vehicleLabel = (index: number) => "#" + (index + 1) + " · " + (detections[index]?.className ?? "—");
+  const cross = reading?.verification;
+  const conflict = cross?.text && identifierKey(cross.text) !== identifierKey(reading?.text ?? "");
+  const area = (action: Action) => ["choices", "direct"].includes(action) ? "direct" : action === "confirm" ? "lookup" : action;
+  function notice(action: Action, fallback?: React.ReactNode) {
+    const current = feedback && area(feedback.action) === action ? feedback : null;
+    const waiting = pending && area(pending) === action;
+    return <div role={current?.error ? "alert" : "status"} aria-live="polite" className={"min-h-5 text-xs leading-5 " +
+      (current?.error ? "text-red-700 dark:text-red-300" : current ? "font-medium text-emerald-700 dark:text-emerald-300" : "text-muted")}>
+      {waiting ? <span className="inline-flex items-center gap-2"><span className="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"/>
+        {pending === "ocr" ? tr("Reading…") : pending === "lookup" ? t("reviewSearching") : pending === "choices" ? t("reviewLoading") :
+          temporary && pending !== "association" ? t("reviewPreview") : t("reviewSaving")}</span> : current?.message ?? fallback}
+    </div>;
+  }
+  async function run(action: Action, task: () => Promise<void>) {
+    if (lock.current || saving) return;
+    lock.current = true; setPending(action); onBusy(true); setFeedback(null);
+    try { await task(); }
+    catch (error) {
+      const code = error instanceof RequestError ? error.code : undefined;
+      const viewerKey = viewerErrorKey(code);
+      const engineKey = jobErrorMessageKey(code);
+      if (code === "RECORD_INACTIVE") { setCandidate(undefined); setChoice(""); setRecords(null); }
+      const message = code === "RECORD_INACTIVE" ? t("reviewInactive") : code === "IDENTIFIER_REQUIRED" ? t("reviewInvalid") :
+        viewerKey ? tr(viewerKey) : engineKey ? t(engineKey) : t(action === "confirm" || action === "direct" ? "reviewLinkFailed" : "reviewRequest");
+      setFeedback({ action, message, error: true });
+    } finally { setPending(null); onBusy(false); lock.current = false; }
+  }
+  async function lookup(value: string) {
+    setCandidate(undefined);
+    if (!value.trim() || value.length > 160) throw new RequestError("IDENTIFIER_REQUIRED");
+    const result = await requestJson("/api/knowledge/links", { ...target, action: "lookup", identifier: value });
+    if (!result.candidate) throw new Error();
+    setCandidate(result.candidate);
+  }
+  function change(action: Action, draft: Omit<ManualLink, "imageId" | "detectionIndex">) {
+    return run(action, async () => {
+      const payload = { imageId, detectionIndex, ...draft };
+      const result = await requestJson("/api/knowledge/links", { jobId, ...payload });
+      if (!result.link || (!!result.previewOnly !== temporary) || (!temporary && !result.link.historical) ||
+          ((action === "confirm" || action === "direct") && !result.link.recordId)) throw new Error();
+      onLink(result.link, payload); setCandidate(undefined);
+      setFeedback({ action, message: t(temporary ? "reviewPending" : draft.action === "unlink" ? "reviewRemoved" : draft.action === "refresh" ? "reviewUpdated" : "reviewSaved") });
+    });
+  }
+  function getChoices() {
+    return run("choices", async () => {
+      setChoice(""); setRecords(null);
+      const result = await requestJson("/api/projects/" + encodeURIComponent(knowledge.projectId) + "/knowledge?choices=active");
+      if (!Array.isArray(result.recordChoices)) throw new Error();
+      setRecords(result.recordChoices);
+    });
+  }
+  const lookupText = !candidate ? (link?.recordId ? t("reviewChange") : link?.status === "archived-or-unavailable" ? t("reviewInactive") : t("reviewReady")) : candidate.status === "ambiguous" ? t("reviewAmbiguous") :
+    candidate.status === "archived-or-unavailable" ? t("reviewInactive") : candidate.recordId ? t("reviewExact") :
+    <>{t("reviewMissing")} <bdi>{knowledge.projectName ?? t("project")}</bdi> · <bdi>{candidate.identifierEntered}</bdi></>;
+  return <section aria-label={tr("Knowledge for selected detection")} className="min-w-0 space-y-3">
+    {observation && reading && <>
+      <section className={panel}>
+        <h4 className="font-semibold">{t("ocrTitle")}</h4>
+        <p className="text-xs text-muted">{observation.lastOcrRetry && <>{tr("Latest retry")} · </>}{viewerStatus(locale,reading.status)}</p>
+        <bdi className="block font-mono text-xl font-bold tracking-wide">{reading.text || tr("No text")}</bdi>
+        <p className="text-xs">{t("reviewOcrScore")} · <bdi>{score(reading.confidence)}</bdi></p>
+        {reading.status === "unavailable" && <p>{t("reviewUnavailable")}</p>}
+        {conflict && <p className="text-amber-800 dark:text-amber-200">{t("reviewCross")}</p>}
+        <Button type="button" variant="outline" disabled={busy} onClick={() => run("ocr", async () => {
+          const { result } = await requestJson("/api/identifier-ocr",target);
+          if (!result) throw new Error();
+          onObservation({ ...observation, lastOcrRetry: result });
+          setIdentifier(result.text || ""); setCandidate(undefined);
+          if (result.status === "recognized" && result.text?.trim()) await lookup(result.text);
+        })}>{tr("Retry OCR")}</Button>
+        {(pending === "ocr" || feedback?.action === "ocr") && notice("ocr")}
+        <details className="text-xs text-muted"><summary className="cursor-pointer">{tr("Technical details")}</summary>
+          <p>{t("reviewOcrOriginal")} · <bdi>{observation.ocr.engine} {observation.ocr.text} {score(observation.ocr.confidence)}</bdi></p>
+          {observation.lastOcrRetry && <p>{tr("Latest retry")} · <bdi>{reading.engine} {reading.text}</bdi></p>}
+          {cross && <p>{t("reviewCrossCheck")} · <bdi>{cross.engine} {cross.text || viewerStatus(locale, cross.status)} {score(cross.confidence)}</bdi></p>}
+        </details>
+      </section>
+      <section className={panel}>
+        <h4 className="font-semibold">{t("reviewVehicle")}</h4>
+        <p>{observation.manualAssociation ? t("reviewManual") : viewerStatus(locale,observation.association.status)} · <bdi>{associated?.vehicleIndex == null ? tr("No vehicle selected") : vehicleLabel(associated.vehicleIndex)}</bdi></p>
+        {!observation.manualAssociation && observation.association.status !== "associated" && <p className="text-xs text-muted">{t("reviewAssociation")}</p>}
+        <details className="space-y-2"><summary className="cursor-pointer text-sm underline">{tr("Review association")}</summary>
+          <p className="text-xs text-muted">{t("reviewVehicleNote")}</p>
+          <select aria-label={tr("Review association")} className={inputClass} value={vehicle} disabled={busy} onChange={e => { setVehicle(e.target.value); setFeedback(null); }}>
+            <option value="">{tr("No vehicle selected")}</option>
+            {observation.vehicleDetectionIndices?.map(index => <option value={index} key={index}>{vehicleLabel(index)}</option>)}
+          </select>
+          <Button variant="outline" disabled={busy} onClick={() => run("association",async () => {
+            const { manualAssociation } = await requestJson("/api/identifier-association", { ...target, vehicleIndex: vehicle === "" ? null : Number(vehicle) });
+            if (!manualAssociation) throw new Error();
+            onObservation({ ...observation, manualAssociation });
+            setFeedback({ action: "association", message: tr("Manual association saved.") });
+          })}>{tr("Save association")}</Button>
+          {notice("association")}
+        </details>
+      </section>
+    </>}
+    <section className={panel}>
+      <h4 className="font-semibold">{t("reviewLookup")}</h4>
+      <KnowledgeLink projectId={knowledge.projectId} name={knowledge.projectName}/>
+      {link?.recordId && <p className="text-xs font-medium">{link.method === "class" ? tr("General class association") : link.method === "automatic-ocr" ? t("reviewConsensus") : t(staged ? "reviewPending" : "reviewSnap")} · <bdi>{link.recordName}</bdi></p>}
+      <label className="block text-xs">{t("reviewIdentifier")}
+        <input dir="auto" value={identifier} disabled={busy} className={inputClass} onChange={e => { setIdentifier(e.target.value); setCandidate(undefined); setFeedback(null); }}/>
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={busy} onClick={() => run("lookup",() => lookup(identifier))}>{tr("Match identifier")}</Button>
+        {candidate?.recordId && <Button type="button" disabled={busy} onClick={() => change("confirm",{ identifier, expectedRecordId: candidate.recordId! })}>{t("reviewConfirm")}</Button>}
+      </div>
+      {notice("lookup",lookupText)}
+      {candidate?.recordId && <><RecordCard record={candidate} title={t("reviewCandidate")} knowledge={knowledge}/><p className="text-xs text-muted">{t("reviewCheck")}</p></>}
+      {link?.recordId && <RecordCard record={link} knowledge={knowledge} title={link.method === "class" ? tr("General class association") : link.method === "automatic-ocr" ? t("reviewConsensus") : t(staged ? "reviewPending" : "reviewSnap")}/>}
+      <details className="space-y-2 border-t pt-2" onToggle={e => { if (e.currentTarget.open && !records?.length) void getChoices(); }}>
+        <summary className="cursor-pointer font-medium">{tr("Link a record directly")}</summary>
+        {!!records?.length && <>
+          <input className={inputClass} aria-label={tr("Search records")} placeholder={tr("Search records")} value={query} disabled={busy} onChange={e => { setQuery(e.target.value); setChoice(""); setFeedback(null); }}/>
+          <select className={inputClass} aria-label={tr("Select knowledge record")} value={choice} disabled={busy} onChange={e => { setChoice(e.target.value); setFeedback(null); }}>
+            <option value="">{tr("Choose a record")}</option>
+            {filtered?.map(item => <option key={item.id} value={item.id}>{item.name} {item.identifier}</option>)}
+          </select>
+          {selected && <p><bdi>{selected.name} · {selected.identifier}</bdi></p>}
+          <Button disabled={busy || !selected} onClick={() => change("direct", { recordId: choice })}>{tr("Link record")}</Button>
+        </>}
+        {notice("direct",records?.length === 0 ? t("reviewEmpty") : filtered?.length === 0 ? t("reviewFiltered") : tr("Choose a record"))}
+        {!records && !busy && <Button variant="outline" onClick={getChoices}>{t("reviewRetry")}</Button>}
+      </details>
+      <div className="flex flex-wrap gap-2">
+        {link?.recordId && <Button variant="outline" disabled={busy} onClick={() => change("manage",{ action:"unlink" })}>{tr("Unlink")}</Button>}
+        {!observation && <Button variant="outline" disabled={busy} onClick={() => change("manage",{ action:"refresh" })}>{tr("Refresh class link")}</Button>}
+      </div>
+      {(pending === "manage" || feedback?.action === "manage") && notice("manage")}
+      {temporary && onSave && <div className="space-y-2 border-t pt-2"><p className="text-xs">{t(staged ? "reviewPending" : "reviewSaveHelp")}</p>
+        <Button type="button" disabled={busy} onClick={onSave}>{t(saving ? "reviewSavingResult" : "uiSaveToResults")}</Button>{saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}</div>}
+    </section>
+  </section>;
+}
+
+class RequestError extends Error {
+  constructor(public code?: string) { super("Review request failed"); }
+}
+async function requestJson(url: string, data?: object) {
+  const response = await fetch(url, data ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) } : { cache: "no-store" });
+  const body = await response.json();
+  if (!response.ok) throw new RequestError(body.code);
+  return body;
+}
+
+export function ResultViewer({ jobId, predictions, knowledge, imageInfo, classColors, temporary = false, onLinkChange, onSave, saving, saveError, onBusy }: { jobId: string; predictions: Predictions; knowledge: KnowledgeView | null; imageInfo: ImageInfo; classColors: Record<string, string>; temporary?: boolean; onSave?: () => void; saving?: boolean; saveError?: string; onBusy?: (busy: boolean) => void; onLinkChange?: (change: ManualLink) => void }) {
   const { locale, t } = useLanguage(); const tr = (key: ViewerText) => viewerText(locale, key);
-  const [engineMessage, setEngineMessage] = useState<MessageKey | null>(null);
-  const [result, setResult] = useState<OcrResult | undefined>(initial);
-  const [message, setMessage] = useState<ViewerText | null>(null);
-  const [detail, setDetail] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function retry() {
-    setBusy(true); setMessage(null); setEngineMessage(null); setDetail("");
-    try {
-      const response = await fetch("/api/identifier-ocr", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobId, imageId, detectionIndex }) });
-      const body = await response.json(); if (!response.ok) { const engineKey = jobErrorMessageKey(body.code); setEngineMessage(engineKey); if (!engineKey) setMessage(viewerErrorKey(body.code) ?? "OCR retry failed."); return; }
-      setResult(body.result); setMessage("Retry saved. Review the text and enter it below to update the lookup.");
-    } catch { setMessage("OCR retry failed."); } finally { setBusy(false); }
-  }
-  return <div className="space-y-1"><Button type="button" variant="outline" disabled={busy} onClick={retry}>{tr(busy ? "Reading…" : "Retry OCR")}</Button>{result && <p>{tr("Latest retry")}: {viewerStatus(locale, result.status)} · <bdi dir="auto">{result.text || tr("No text")}</bdi> · {result.confidence == null ? tr("confidence unavailable") : `${Math.round(result.confidence * 100)}%`}</p>}{engineMessage && <p role="alert">{t(engineMessage)}</p>}{message && <p role="status">{tr(message)}</p>}{detail && <details><summary>{tr("Technical details")}</summary><p dir="auto">{detail}</p></details>}</div>;
-}
-
-function AssociationReview({ jobId, imageId, detectionIndex, detections, candidates, initial }: { jobId: string; imageId: string; detectionIndex: number; detections: Detection[]; candidates?: number[]; initial?: { vehicleIndex: number | null } }) {
-  const { locale } = useLanguage(); const tr = (key: ViewerText) => viewerText(locale, key);
-  const [selected, setSelected] = useState(initial?.vehicleIndex == null ? "" : String(initial.vehicleIndex));
-  const [message, setMessage] = useState<ViewerText | null>(null);
-  const [detail, setDetail] = useState("");
-  async function save() {
-    setDetail("");
-    try { const response = await fetch("/api/identifier-association", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ jobId, imageId, detectionIndex, vehicleIndex: selected === "" ? null : Number(selected) }) });
-      const body = await response.json(); setMessage(response.ok ? "Manual association saved." : viewerErrorKey(body.code) ?? "Could not save association.");
-    } catch { setMessage("Could not save association."); }
-  }
-  return <div className="space-y-1"><label className="block">{tr("Review association")}<select value={selected} onChange={(event) => setSelected(event.target.value)} className="mt-1 w-full rounded-md border bg-background p-2"><option value="">{tr("No vehicle selected")}</option>{detections.map((detection, index) => !candidates || candidates.includes(index) ? <option key={index} value={index}>{tr("detection")} {formatCount(index + 1, locale)} · {detection.className}</option> : null)}</select></label><Button type="button" variant="outline" onClick={save}>{tr("Save association")}</Button>{message && <p role="status">{tr(message)}</p>}{detail && <details><summary>{tr("Technical details")}</summary><p dir="auto">{detail}</p></details>}</div>;
-}
-
-export function ResultViewer({ jobId, predictions, knowledge, imageInfo, classColors, temporary = false, onLinkChange }: { jobId: string; predictions: Predictions; knowledge: KnowledgeView | null; imageInfo: ImageInfo; classColors: Record<string, string>; temporary?: boolean; onLinkChange?: (change: ManualLink) => void }) {
-  const { locale } = useLanguage(); const tr = (key: ViewerText) => viewerText(locale, key);
   const [links, setLinks] = useState<Record<string, KnowledgeDisplay>>(knowledge?.links ?? {});
-  const [identifier, setIdentifier] = useState(""), [recordSearch, setRecordSearch] = useState(""), [recordId, setRecordId] = useState("");
-  const [recordOptions, setRecordOptions] = useState<Array<{ id: string; name: string }>>([]);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<{ key: ViewerText; detail: string } | null>(null);
+  useProjectScope(onSave ? undefined : knowledge?.projectId);
+  const [updates, setUpdates] = useState<Record<string, Observation>>({});
+  const [staged, setStaged] = useState<Record<string, boolean>>({});
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const preferred = predictions.images.map((image,index) => {
+    const observations = image.identifierObservations;
+    const focus = observations?.find(obs => knowledge?.candidates?.[`${index}:${obs.detectionIndex + 1}`]?.recordId) ?? observations?.[0];
+    return focus ? `${index}:${focus.detectionIndex + 1}` : null;
+  });
   const distribution = Object.entries(predictions.images.flatMap((item) => item.detections).reduce<Record<string, number>>((counts, item) => { counts[item.className] = (counts[item.className] ?? 0) + 1; return counts; }, {})).sort((a, b) => b[1] - a[1]);
   const images: VisionImage[] = predictions.images.map((item, index) => ({ id: item.imageId ?? `image-${index}`, name: item.imageId && imageInfo[item.imageId]?.fileName || `${tr("Image")} ${formatCount(index + 1, locale)}`, src: item.imageId ? `/api/images/${item.imageId}` : "", width: item.width, height: item.height, source: item.imageId ? imageInfo[item.imageId]?.source : undefined, durationMs: item.processingMilliseconds, annotatedSrc: item.annotatedKey ? `/api/jobs/${jobId}/annotated/${item.annotatedKey.split("/").at(-1)}` : null, boxes: item.detections.flatMap((detection, position) => detection.boxPixelsXYXY.length === 4 && detection.boxPixelsXYXY.every(Number.isFinite) ? [{ id: `${index}:${position + 1}`, classIndex: detection.classIndex, className: detection.className, confidence: detection.confidence, color: classColors[detection.className] ?? "#2563eb", xyxy: detection.boxPixelsXYXY as [number, number, number, number] }] : []) }));
   const imageCount = predictions.imageCount ?? images.length;
   const detectionCount = predictions.detectionCount ?? distribution.reduce((sum, item) => sum + item[1], 0);
   const csv = csvRows([["imageId", "classIndex", "className", "confidence", "x1", "y1", "x2", "y2"], ...predictions.images.flatMap((item) => item.detections.map((detection) => [item.imageId ?? "", detection.classIndex, detection.className, detection.confidence, ...detection.boxPixelsXYXY]))]);
   const knowledgeCsv = csvRows([["imageId", "detectionIndex", "className", "matchStatus", "matchMethod", "recordName", "linkedAt", "metadata"], ...predictions.images.flatMap((item, imageIndex) => item.detections.map((detection, position) => { const link = links[`${imageIndex}:${position + 1}`]; return [item.imageId ?? "", position + 1, detection.className, link?.status ?? "not-configured", link?.method ?? "", link?.recordName ?? "", link?.linkedAt ?? "", JSON.stringify(link?.values ?? {})]; }))]);
-  async function searchRecords() { if (!knowledge) return; setBusy(true); setError(null); try { const response = await fetch(`/api/projects/${knowledge.projectId}/knowledge?search=${encodeURIComponent(recordSearch)}`); const data = await response.json(); if (!response.ok) { setError({ key: viewerErrorKey(data.code) ?? "Could not search records.", detail: "" }); return; } setRecordOptions(data.records.filter((item: { archivedAt: string | null }) => !item.archivedAt).map((item: { id: string; name: string }) => ({ id: item.id, name: item.name }))); } catch { setError({ key: "Could not search records.", detail: "" }); } finally { setBusy(false); } }
-  async function changeLink(boxId: string, imageId: string, change: Omit<ManualLink, "imageId" | "detectionIndex">) {
-    const detectionIndex = Number(boxId.split(":")[1]) - 1; const payload = { jobId, imageId, detectionIndex, ...change };
-    setBusy(true); setError(null);
-    try { const response = await fetch("/api/knowledge/links", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); const data = await response.json(); if (!response.ok) { setError({ key: viewerErrorKey(data.code) ?? "Could not update the link.", detail: "" }); return; } setLinks((current) => ({ ...current, [boxId]: data.link })); if (temporary) onLinkChange?.({ imageId, detectionIndex, ...change }); }
-    catch { setError({ key: "Could not update the link.", detail: "" }); } finally { setBusy(false); }
-  }
-  return <div className="space-y-5"><section className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{formatCount(imageCount, locale)} {tr(imageCount === 1 ? "image" : "images")} · {formatCount(detectionCount, locale)} {tr(detectionCount === 1 ? "detection" : "detections")} <InfoTooltip term="detection"/></p><p className="mt-1 text-sm text-muted">{predictions.device ?? tr("Device unavailable")} · {predictions.durationSeconds != null ? `${predictions.durationSeconds.toFixed(2)} ${tr("seconds")}` : tr("Duration unavailable")} {tr("total processing time")}</p><p className="mt-1 text-xs text-muted">{tr("Counts sum detections across images; they do not represent unique physical objects.")}</p>{temporary && <p className="mt-2 text-sm text-amber-600">{tr("Temporary quick test. Save it to retain this result and its Knowledge Base links.")}</p>}</div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => download("analysis-results.json", JSON.stringify(predictions, null, 2), "application/json")}>{tr("Export JSON")}</Button><Button variant="outline" onClick={() => download("analysis-results.csv", csv, "text/csv; charset=utf-8")}>{tr("Export CSV")}</Button><Button variant="outline" onClick={() => download("analysis-knowledge.csv", knowledgeCsv, "text/csv; charset=utf-8")}>{tr("Export knowledge CSV")}</Button><Link href={`/analysis-jobs#job-${jobId}`} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{tr("Originating job")}</Link></div></div><div className="mt-3 flex flex-wrap gap-2 text-xs">{distribution.length ? distribution.map(([name, count]) => <span key={name} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-1"><span className="h-3 w-3 rounded-full border border-foreground/30" style={{ backgroundColor: classColors[name] ?? "#2563eb" }}/>{name} · {formatCount(count, locale)}</span>) : <span className="text-muted">{tr("No detections")}</span>}</div></section>
-    <VisionStudio images={images} mode="prediction" onSelectionChange={() => { setIdentifier(""); setRecordSearch(""); setRecordId(""); setRecordOptions([]); setError(null); }} renderSelection={(box, image) => { const link = links[box.id]; const [imageIndex, boxNumber] = box.id.split(":").map(Number); const observation = predictions.images[imageIndex]?.identifierObservations?.find((item) => item.detectionIndex === boxNumber - 1); const labels = knowledge?.fields.filter((field) => field.visibleInInspector) ?? [];
-      return <section className="space-y-2 border-t pt-3" aria-label={tr("Knowledge for selected detection")}><h4 className="font-semibold">{tr("Knowledge Base · configured information")}</h4>{observation && <div className="rounded-md border p-2"><h5 className="font-semibold">{tr("Plate recognition")} <InfoTooltip term="ocr"/></h5><p className="mt-1">{tr("OCR status")}: {observation.ocr.status === "unavailable" ? tr("Unavailable — check the configured OCR backend and its installation on the engine.") : viewerStatus(locale, observation.ocr.status)}</p>{observation.ocr.status === "unreadable" && <p className="mt-1 text-muted">{tr("No text was read. Retry OCR or enter the identifier manually below after inspecting the crop.")}</p>}<p className="mt-2 break-words"><span className="font-medium">{tr("Original OCR suggestion (unverified)")}:</span> <bdi dir="auto">{observation.ocr.text || tr("Unavailable")}</bdi></p><p>{tr("OCR engine")}: {observation.ocr.engine ?? "Tesseract"}</p><p>{tr("OCR confidence")}: {observation.ocr.confidence == null ? tr("Unavailable") : `${Math.round(observation.ocr.confidence * 100)}%`}</p><p>{tr("Tesseract cross-check")}: {observation.ocr.verification ? `${viewerStatus(locale, observation.ocr.verification.status)} · ${observation.ocr.verification.text || tr("no text")} · ${observation.ocr.verification.confidence == null ? tr("confidence unavailable") : `${Math.round(observation.ocr.verification.confidence * 100)}%`}` : tr("not run")}</p><p>{tr("Vehicle association")}: {viewerStatus(locale, observation.association.status)}{observation.association.vehicleIndex != null ? ` · ${tr("detection")} ${observation.association.vehicleIndex + 1}` : ` · ${tr("review required")}`}</p><p>{tr("Automatic lookup requires matching readings from two OCR engines, both above the review threshold, and one associated vehicle. Agreement is not proof: verify the plate and provisional record.")}</p><OcrRetry key={`ocr:${image.id}:${observation.detectionIndex}`} jobId={jobId} imageId={image.id} detectionIndex={observation.detectionIndex} initial={observation.lastOcrRetry}/><AssociationReview key={`${image.id}:${observation.detectionIndex}`} jobId={jobId} imageId={image.id} detectionIndex={observation.detectionIndex} detections={predictions.images[imageIndex].detections} candidates={observation.vehicleDetectionIndices} initial={observation.manualAssociation}/></div>}<p className="text-muted">{knowledge?.modelName ?? tr("Model unavailable")} · {image.name}</p><p><span className="font-medium">{tr("Match status")}:</span> {link?.status ? viewerStatus(locale, link.status) : tr("not configured")}</p>{link?.status === "unmatched" && <p className="text-muted">{tr("No project record matches this identifier. Check the text or enter another identifier.")}</p>}{link?.status === "ambiguous" && <p className="text-muted">{tr("More than one record matches. Select a record manually after review.")}</p>}{observation && link?.status === "not-configured" && <p className="text-muted">{tr("No automatic identifier match was made. Review OCR and use the manual lookup below.")}</p>}{link?.identifierEntered && <p><span className="font-medium">{tr("Lookup identifier")}:</span> <bdi dir="auto">{link.identifierEntered}</bdi>{link.method === "identifier" ? ` · ${tr("manually entered")}` : ` · ${tr("OCR candidate")}`}</p>}{link?.method && <p><span className="font-medium">{tr("Method")}:</span> {link.method === "class" ? tr("General class association") : link.method === "identifier" ? tr("Manual identifier lookup") : link.method === "automatic-ocr" ? tr("Automatic OCR candidate — verify against plate") : tr("Manual action")}</p>}{link?.recordName && <p><span className="font-medium">{tr("Record")}:</span> {link.recordId ? <Link className="text-blue-600 underline" href={`/knowledge-base?project=${knowledge?.projectId}&record=${link.recordId}`}>{link.recordName}</Link> : link.recordName}</p>}{link?.description && <p>{link.description}</p>}{labels.filter((field) => link?.values[field.key] != null).map((field) => <p key={field.key}><span className="font-medium">{field.label}:</span> {String(link?.values[field.key])}</p>)}{link?.historical && <p className="text-muted">{tr("Saved link snapshot")} · {link.linkedAt ? new Date(link.linkedAt).toLocaleString(locale === "ar" ? "ar" : "en-US") : tr("date unavailable")}. {tr("Editing the record does not change this result.")}</p>}{!link?.historical && <p className="text-muted">{tr("Current lookup. Save the result to preserve this metadata.")}</p>}<p className="text-muted">{tr("Model confidence above measures detection only; database matches have no confidence score.")}</p>
-        <label className="block font-medium">{tr("Match a unique identifier")}<input dir="auto" value={identifier} onChange={(event) => setIdentifier(event.target.value)} maxLength={160} placeholder={tr("Enter the identifier after reviewing the image")} className="mt-1 w-full rounded-md border bg-background p-2"/></label><Button variant="secondary" disabled={busy || !identifier.trim()} onClick={() => void changeLink(box.id, image.id, { identifier })}>{tr("Match identifier")}</Button>
-        <details className="space-y-1 border-t pt-2"><summary className="cursor-pointer font-medium">{tr("Link a record directly")}</summary><label className="block font-medium">{tr("Search records")}<input value={recordSearch} onChange={(event) => setRecordSearch(event.target.value)} placeholder={tr("Search record name")} className="mt-1 w-full rounded-md border bg-background p-2"/></label><Button variant="outline" disabled={busy} onClick={() => void searchRecords()}>{tr("Search records")}</Button>{recordOptions.length > 0 && <><select aria-label={tr("Select knowledge record")} value={recordId} onChange={(event) => setRecordId(event.target.value)} className="w-full rounded-md border bg-background p-2"><option value="">{tr("Choose a record")}</option>{recordOptions.map((record) => <option key={record.id} value={record.id}>{record.name}</option>)}</select><Button variant="secondary" disabled={busy || !recordId} onClick={() => void changeLink(box.id, image.id, { recordId })}>{tr("Link record")}</Button></>}</details><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => void changeLink(box.id, image.id, { action: "unlink" })}>{tr("Unlink")}</Button><Button variant="outline" disabled={busy} onClick={() => void changeLink(box.id, image.id, { action: "refresh" })}>{tr("Refresh class link")}</Button></div>{error && <div role="alert" className="text-red-600"><p>{tr(error.key)}</p>{error.detail && <details><summary>{tr("Technical details")}</summary><p dir="auto">{error.detail}</p></details>}</div>}</section>;
+  return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]"><section className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{formatCount(imageCount, locale)} {tr(imageCount === 1 ? "image" : "images")} · {formatCount(detectionCount, locale)} {tr(detectionCount === 1 ? "detection" : "detections")} <InfoTooltip term="detection"/></p><p className="mt-1 text-sm text-muted">{predictions.device ?? tr("Device unavailable")} · {predictions.durationSeconds != null ? `${predictions.durationSeconds.toFixed(2)} ${tr("seconds")}` : tr("Duration unavailable")} {tr("total processing time")}</p><p className="mt-1 text-xs text-muted">{tr("Counts sum detections across images; they do not represent unique physical objects.")}</p>{knowledge && <div className="mt-2 flex flex-wrap gap-2 text-sm"><KnowledgeLink projectId={knowledge.projectId} name={knowledge.projectName}/>{onSave && <bdi>{knowledge.modelName}</bdi>}</div>}{temporary && <p className="text-sm text-muted">{t("reviewSaveHelp")}</p>}</div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => download("analysis-results.json", JSON.stringify(predictions, null, 2), "application/json")}>{tr("Export JSON")}</Button><Button variant="outline" onClick={() => download("analysis-results.csv", csv, "text/csv; charset=utf-8")}>{tr("Export CSV")}</Button><Button variant="outline" onClick={() => download("analysis-knowledge.csv", knowledgeCsv, "text/csv; charset=utf-8")}>{tr("Export knowledge CSV")}</Button><Link href={`${scopedHref("/analysis-jobs",knowledge?.projectId)}#job-${jobId}`} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{tr("Originating job")}</Link></div></div><div className="mt-3 flex flex-wrap gap-2 text-xs">{distribution.length ? distribution.map(([name, count]) => <span key={name} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-1"><span className="h-3 w-3 rounded-full border border-foreground/30" style={{ backgroundColor: classColors[name] ?? "#2563eb" }}/>{name} · {formatCount(count, locale)}</span>) : <span className="text-muted">{tr("No detections")}</span>}</div></section>
+    <VisionStudio images={images} mode="prediction" preferredBoxIds={preferred} renderSelection={(box, image) => {
+      if (!knowledge) return null;
+      const [imageIndex, number] = box.id.split(":").map(Number);
+      const item = predictions.images[imageIndex];
+      const observation = updates[box.id] ?? item.identifierObservations?.find(obs => obs.detectionIndex === number - 1);
+      return <DetectionReview key={box.id} jobId={jobId} imageId={image.id} detectionIndex={number - 1} detections={item.detections}
+        observation={observation} knowledge={knowledge} link={links[box.id]} temporary={temporary} staged={!!staged[box.id]}
+        suggestion={updates[box.id]?.lastOcrRetry ? undefined : knowledge.candidates?.[box.id]} saving={saving || reviewBusy} saveError={saveError} onSave={onSave}
+        onObservation={next => setUpdates(current => ({ ...current, [box.id]: next }))}
+        onBusy={value => { setReviewBusy(value); onBusy?.(value); }}
+        onLink={(link, change) => {
+          setLinks(current => ({ ...current, [box.id]: link }));
+          if (temporary) { setStaged(current => ({ ...current, [box.id]: true })); onLinkChange?.(change); }
+        }}/>;
     }}/>
   </div>;
 }
