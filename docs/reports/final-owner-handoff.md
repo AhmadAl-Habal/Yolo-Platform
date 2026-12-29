@@ -18,7 +18,7 @@ The in-app browser reached the local sign-in page after redirect from Quick Test
 
 ## Reproducible Windows demonstration
 
-From `D:\Work\Projects\شبكات عصبونية`, start the services if not already running:
+From the repository root, start the services if not already running:
 
 ```powershell
 npm.cmd run start:local
@@ -30,7 +30,7 @@ Open `http://127.0.0.1:3001` and sign in with the existing administrator account
 2. To demonstrate the lookup, deliberately create a clearly labeled fictional record in this project: open **Knowledge Base**, choose **Vehicle & Plate Comparison**, then **Records → New record**. Use name `DEMO ONLY — fictional vehicle`, identifier `BBX 3499`, and a description such as `Fictional demonstration record; no real owner or vehicle identity is asserted.` Select **Create record**. This identifier was not present in the project when checked. If the project changes or it already exists, inspect it first; do not overwrite an owner's record. This action adds a demo record only when the owner explicitly performs it.
 3. Open **Prediction → Quick Test**, select the Santu model and confirm the exact plate and vehicle class fields. Upload the existing real image:
 
-   `D:\Work\Projects\شبكات عصبونية\storage\files\datasets\vehicle-comparison\santu.extracting\test\images\b5e7183b6a5abe6c_jpg.rf.6c20884c15ce05dff899a3f482647a6f.jpg`
+   `.\storage\files\datasets\vehicle-comparison\santu.extracting\test\images\b5e7183b6a5abe6c_jpg.rf.6c20884c15ce05dff899a3f482647a6f.jpg`
 
    Its SHA-256 is `6752b183eba2b2cc853b903f25598f11609464a55c44d605f2c9dc1d812af9c9`. Select CPU or available CUDA, choose **Run Quick Test**, and wait for the real completion state. Exact detections and OCR may vary by environment; never present a guess as verified.
 4. Select the license-plate bounding box in the viewer. Inspect its crop, class, detection score, OCR suggestion, OCR score and vehicle association. The known example previously read `BBX 3499`; visually verify it. In **Match a unique identifier**, type the reviewed value `BBX 3499` and select **Match identifier**. Confirm the displayed fictional record and that the link method is manual. If OCR differs, retain its original output and explicitly enter the reviewed correction; do not imply it was an automatic match.
@@ -74,7 +74,7 @@ In GitHub Desktop, select the existing repository and review **Changes**, includ
 The initial check found no TCP listener on ports 3000, 3001 or 8000. At the owner's explicit request, the normal repository launcher was started using the existing configuration: web port **3001**, local engine **127.0.0.1:8000**, and `localhost:3001` as the Better Auth URL. The engine health endpoint returned **HTTP 200, ready, API 1, engine 0.3.0** using the configured token; its value was not recorded. Port 3000 was not used. The in-app browser reached the sign-in page from Prediction but had no authenticated session. A previous automatic approval review rejected a separate isolated preview-server launch as blocked by policy without more detail; that isolated server was not started. To start the normal launcher later:
 
 ```powershell
-cd 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run start:local
 ```
 
@@ -84,7 +84,7 @@ Keep that window open, then visit `http://localhost:3001` and sign in through th
 
 Focused automated checks passed **3 files / 7 tests**. These use mocked browser upload/job responses or previously saved real predictions with isolated fictional SQLite records and mocked route authorization. The selection test checks ten new images plus one explicitly selected library image while Advanced settings are collapsed; it is not a browser upload or live engine run. The saved real-output tests verify manual identifier matching and historical snapshot reopening in a fresh Node process. In the consensus fixture Tesseract was unreadable; the matching was manual, not demonstrated automatic OCR matching.
 
-A fresh **standalone CPU** inference (outside the web app) used the locally trusted Santu checkpoint and the held-out image listed above. It detected a vehicle (confidence **0.946**) and plate (**0.861**); RapidOCR read **`BBX 3499`** (confidence **0.994**), consistent with a visual review of that image, and the spatial association selected the vehicle. Its reported inference duration was **10.11 seconds**, excluding initial model setup. The output and annotated image were written to an isolated temporary directory under `C:\Users\Qualiflow\AppData\Local\Temp\localvision-owner-acceptance-e8048ba75e\inference-20261226T215831Z-b3fd6750\`. A focused test consumed this new output with an added fictional image ID, used two isolated SQLite projects and fictional records, manually matched the project-scoped record, edited the source record, and reopened its saved historical snapshot in a fresh Node process (**1 test passed**). Route authorization was mocked. This is real detection and OCR followed by an isolated manual database test, not a live authenticated web flow or evidence of automatic matching reliability.
+A fresh **standalone CPU** inference (outside the web app) used the locally trusted Santu checkpoint and the held-out image listed above. It detected a vehicle (confidence **0.946**) and plate (**0.861**); RapidOCR read **`BBX 3499`** (confidence **0.994**), consistent with a visual review of that image, and the spatial association selected the vehicle. Its reported inference duration was **10.11 seconds**, excluding initial model setup. The output and annotated image were written to an isolated temporary directory under `%TEMP%`. A focused test consumed this new output with an added fictional image ID, used two isolated SQLite projects and fictional records, manually matched the project-scoped record, edited the source record, and reopened its saved historical snapshot in a fresh Node process (**1 test passed**). Route authorization was mocked. This is real detection and OCR followed by an isolated manual database test, not a live authenticated web flow or evidence of automatic matching reliability.
 
 ### Publication recheck
 

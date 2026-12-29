@@ -1,10 +1,10 @@
 # LocalVision AI — Phase 1 recovery report
 
-Date: 19 December 2026. Project: `D:\Work\Projects\شبكات عصبونية`. This report records only observed results. No model weights, dataset, training, inference, driver, security policy, application data, or Git remote were changed.
+Date: 19 December 2026. Project: the repository root. This report records only observed results. No model weights, dataset, training, inference, driver, security policy, application data, or Git remote were changed.
 
 ## Initial findings and preservation
 
-The existing `storage/localvision.db` passed SQLite `quick_check` and contained three applied migrations but zero users, credential accounts, and other application records. Before changing code, a consistent SQLite backup was created with `better-sqlite3`'s backup API at `storage/backups/localvision-pre-phase1-20261219.db` (274,432 bytes, `quick_check=ok`). The original database remains in place, with zero users after recovery testing. Initial file counts in each of `storage/files/{analysis,datasets,images,models,reports,tmp,training}` were zero. Temporary reports and browser screenshots were added later. No absolute old-path reference was found in application source; the old `D:\شبكات عصبونية` directory was not found. This directory still has no `.git` metadata; a limited scan of `D:\Work\Projects` and Codex worktrees found no LocalVision Git checkout. Git recovery was nonblocking as authorized.
+The existing `storage/localvision.db` passed SQLite `quick_check` and contained three applied migrations but zero users, credential accounts, and other application records. Before changing code, a consistent SQLite backup was created with `better-sqlite3`'s backup API at `storage/backups/localvision-pre-phase1-20261219.db` (274,432 bytes, `quick_check=ok`). The original database remains in place, with zero users after recovery testing. Initial file counts in each of `storage/files/{analysis,datasets,images,models,reports,tmp,training}` were zero. Temporary reports and browser screenshots were added later. No absolute old-path reference was found in application source; the pre-migration directory was not found. This directory still has no `.git` metadata; a limited scan of the parent projects folder and Codex worktrees found no LocalVision Git checkout. Git recovery was nonblocking as authorized.
 
 ## Styling root cause and changes
 
@@ -25,7 +25,7 @@ Files modified: `next.config.ts`, `package.json`, and `src/app/globals.css`. Fil
 Owner command, after deciding the current empty database is intended (enter values privately in their own terminal; never add them to source or a report):
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 $env:ADMIN_EMAIL = Read-Host 'Administrator email'
 $env:ADMIN_PASSWORD = Read-Host 'Administrator password' -MaskInput
 npm.cmd run admin:create
@@ -68,7 +68,7 @@ The Python module still consists of `cli.py`, `datasets.py`, and `hardware.py`. 
 
 ## Startup and Phase 2 handoff
 
-From the project directory, use `npm.cmd run dev` for development. After the owner initializes the administrator, open `http://localhost:3000/sign-in`. For a production run, use `npm.cmd run build` then `npm.cmd run start`. The existing live development process on port 3000 was not interrupted. Python dependencies, once installed, are invoked with `ai\.venv\Scripts\python.exe`; set `PYTHONUTF8=1` in PowerShell before pip or CLI work. **Remaining manual installation command:** `& 'D:\Work\Projects\شبكات عصبونية\ai\install-cuda.ps1'` from a normal PowerShell terminal. It will reuse pip's cache and create a timestamped log. After it exits successfully, inspect that log and run `ai\.venv\Scripts\python.exe -m localvision_ai.cli hardware` again. The initial attempt is no longer active; avoid concurrent or repeated downloads. This phase is incomplete until the dependencies and CUDA matrix operation are verified.
+From the project directory, use `npm.cmd run dev` for development. After the owner initializes the administrator, open `http://localhost:3000/sign-in`. For a production run, use `npm.cmd run build` then `npm.cmd run start`. The existing live development process on port 3000 was not interrupted. Python dependencies, once installed, are invoked with `ai\.venv\Scripts\python.exe`; set `PYTHONUTF8=1` in PowerShell before pip or CLI work. **Remaining manual installation command:** `& '.\ai\install-cuda.ps1'` from a normal PowerShell terminal. It will reuse pip's cache and create a timestamped log. After it exits successfully, inspect that log and run `ai\.venv\Scripts\python.exe -m localvision_ai.cli hardware` again. The initial attempt is no longer active; avoid concurrent or repeated downloads. This phase is incomplete until the dependencies and CUDA matrix operation are verified.
 
 Phase 2 requirements: obtain a real annotated dataset with provenance and train/validation split; validate image/label mapping and immutable class indexes; run a real CUDA YOLO11n fine-tune and standalone evaluation/inference; persist checkpoint, config, metrics and sample detections; then implement localhost FastAPI endpoints with safe dataset/model/image manifests, job lifecycle/progress/cancel, result validation/persistence, and rendered prediction boxes. Do not call annotation previews predictions. ONNX/OpenVINO export follows the first proven model and remains optional for the initial training proof. No Phase 2 work began here.
 

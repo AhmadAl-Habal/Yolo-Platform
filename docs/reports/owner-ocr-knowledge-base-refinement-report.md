@@ -9,7 +9,7 @@
 If the local services are already listening, reuse them. Otherwise run these commands in PowerShell.
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run start:local
 ```
 

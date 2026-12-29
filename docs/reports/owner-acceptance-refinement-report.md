@@ -96,7 +96,7 @@ The QA smoke epoch row recorded mAP50 **0.32317**. The separate checkpoint valid
 Run in PowerShell at the project root. The environment variables below point to the current workstation’s ignored QA evidence. On a clean clone, run the ordinary suite without local artifact variables and expect opt-in cases to skip. The focused run used `LOCALVISION_REAL_RAPID_PREDICTIONS=storage/qa-02/owner-replay.json` with the consensus variable unset. The full suite used the earlier real consensus inputs.
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run typecheck
 npm.cmd run lint
 $env:LOCALVISION_ACCEPTANCE_HARDWARE=(Resolve-Path 'storage/qa-02/owner-hardware.json').Path
@@ -117,7 +117,7 @@ No migration, package install, retraining or database reset is needed. No prior 
 The current listeners were still present on ports 3001 and 8000. If they are running, refresh the app. To restart, first wait for active jobs to finish and use Ctrl+C only in the LocalVision launcher terminal. Leave the separate service on port 3000 alone. From PowerShell run
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run start:local
 ```
 

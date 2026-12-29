@@ -108,7 +108,7 @@ The local run used the existing optional hardware, vehicle review, demo, two tra
 Use the existing services if they are running. Otherwise, from the configured Windows checkout in PowerShell, run the following.
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run start:local
 ```
 

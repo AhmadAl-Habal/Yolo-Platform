@@ -1,6 +1,8 @@
-# LocalVision AI installation and update
+# LocalVision AI V1 installation and update
 
-Run all commands from the cloned repository root. Install Git and Node.js 24 with npm first. Use Python 3.11 in `ai/.venv`; no global Python package installation is needed. The application binds the web and AI services to loopback (`127.0.0.1:3000` and `127.0.0.1:8000` by default). Public sign-up is disabled. Each machine has its own `.env`, SQLite database, and `storage/files` artifacts; these are ignored by Git.
+**Existing clone?** Skip fresh setup. Use the [Pop!_OS backup and update procedure](reports/v1-0-0-release-readiness.md#existing-pop_os-update) or the [Windows update procedure](#update-an-existing-installation). For offline documentation see the [approved Arabic manual and technical report](../README.md#accepted-arabic-documentation).
+
+Run all commands from the cloned repository root. Use 64-bit Git and Node.js 24 with npm. Keep development dependencies installed for the V1 local launcher, Prisma CLI and setup scripts. Use Python 3.11 in `ai/.venv`. No global Python package installation is needed. The application binds the web and AI services to loopback (`127.0.0.1:3000` and `127.0.0.1:8000` by default). Public sign-up is disabled. Git ignores each machine’s `.env`, SQLite database and `storage/files` artifacts. Run as the local user. Keep `ALLOW_INITIAL_ADMIN_CREATION` unset. Use one `.env` and avoid shell overrides.
 
 If port 3000 is occupied, set both `WEB_PORT=3001` and `BETTER_AUTH_URL="http://localhost:3001"` in that machine's `.env`, then start the launcher and open port 3001. The launcher rejects conflicting local ports before starting services. If running Next.js separately, its `--port` must also match the URL. Trusted development origins include only `localhost` and `127.0.0.1` on the configured port; keep these checks enabled.
 
@@ -13,12 +15,22 @@ If port 3000 is occupied, set both `WEB_PORT=3001` and `BETTER_AUTH_URL="http://
 
 ## Fresh Windows installation
 
-Install Node.js 24, Git, and Python 3.11 with the `py` launcher. Clone the private repository with GitHub Desktop or Git, and open PowerShell in the clone. Generate new local secrets:
+Install Git, Node.js 24 with npm, and Python 3.11 with the `py` launcher. Verify `git --version`, `node -v`, `npm.cmd -v` and `py -3.11 -V`. Open a **fresh** clone in PowerShell. If using GitHub Desktop, skip the clone block.
 
 ```powershell
-npm.cmd ci
+git clone https://github.com/AhmadAl-Habal/Yolo-Platform.git localvision-ai
+if ($LASTEXITCODE -ne 0) { throw 'Clone failed.' }
+Set-Location -LiteralPath .\localvision-ai
+```
+
+Install the locked Node dependencies and generate unique secrets for this workstation.
+
+```powershell
+if ((Test-Path '.env') -or (Test-Path 'ai\.venv') -or (Test-Path 'storage\localvision.db')) { throw 'Use the existing installation update.' }
+npm.cmd ci --include=dev
+if ($LASTEXITCODE -ne 0) { throw 'Resolve the Node install error.' }
 py -3.11 -m venv ai\.venv
-if (Test-Path -LiteralPath '.env') { throw 'Use the update instructions for an existing installation.' }
+if ($LASTEXITCODE -ne 0) { throw 'Check the Python 3.11 launcher.' }
 $authSecret = node -p "require('node:crypto').randomBytes(32).toString('hex')"
 $engineToken = node -p "require('node:crypto').randomBytes(32).toString('hex')"
 if (!$authSecret -or !$engineToken) { throw 'Check Node.js before continuing.' }
@@ -34,6 +46,7 @@ $profileName = Read-Host 'Choose cpu or cuda'
 & $py ai/install-profile.py $profileName
 if ($LASTEXITCODE -ne 0) { throw 'Resolve the Python setup error before continuing.' }
 npm.cmd run setup
+if ($LASTEXITCODE -ne 0) { throw 'Inspect setup before creating the administrator.' }
 ```
 
 The CUDA profile must pass a synchronized matrix calculation. The CPU profile verifies CPU-only wheels. `setup` generates Prisma Client, creates a database only if absent, applies tracked migrations, and initializes local storage. For a fresh database, create the first administrator with a 12–128 character password; the command refuses to create another account if one exists:
@@ -45,6 +58,7 @@ $passwordPointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure
 try {
   $env:ADMIN_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordPointer)
   npm.cmd run admin:create
+  if ($LASTEXITCODE -ne 0) { throw 'Resolve the administrator creation error.' }
 } finally {
   [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($passwordPointer)
   Remove-Item Env:ADMIN_EMAIL,Env:ADMIN_PASSWORD -ErrorAction SilentlyContinue
@@ -57,20 +71,39 @@ Open `http://localhost:3000/sign-in`. Ctrl+C stops both local services. To diagn
 
 ## Fresh Pop!_OS installation
 
-Install Git, Node.js 24, and Python 3.11 using the commands below. The [`uv` installer](https://docs.astral.sh/uv/getting-started/installation/) provides the isolated Python version; the NodeSource script is its [official Debian setup](https://github.com/nodesource/distributions). Clone using the actual private repository URL supplied by the owner.
+Install Git, Node.js 24, and Python 3.11 using the commands below. The [`uv` installer](https://docs.astral.sh/uv/getting-started/installation/) provides the isolated Python version; the NodeSource script is its [official Debian setup](https://github.com/nodesource/distributions). Use an authorized GitHub account for the clone. Skip installers that are already satisfied. Review the vendor installers before running them. Use Bash on x86-64. Stop on any error.
 
 ```bash
-sudo apt update
-sudo apt install -y git curl ca-certificates openssl libgl1 libgomp1 libglib2.0-0
-curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
-sudo apt install -y nodejs
-curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone 'https://github.com/AhmadAl-Habal/Yolo-Platform.git' localvision-ai
-cd localvision-ai
+(
+  set -euo pipefail
+  sudo apt update
+  glib=libglib2.0-0
+  if apt-cache show libglib2.0-0t64 >/dev/null 2>&1; then glib=libglib2.0-0t64; fi
+  sudo apt install -y git curl ca-certificates openssl libgl1 libgomp1 "$glib" build-essential python3
+  curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
+  sudo apt install -y nodejs
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  node -v
+  npm -v
+)
+```
+
+In a new parent folder clone once, then run the installation block inside the new checkout. If you already cloned through Git, open that directory and skip the clone command.
+
+```bash
+git clone 'https://github.com/AhmadAl-Habal/Yolo-Platform.git' localvision-ai && cd localvision-ai
+```
+
+```bash
+(
+set -euo pipefail
+umask 077
+test ! -e .env
+test ! -e ai/.venv
+test ! -e storage/localvision.db
 "$HOME/.local/bin/uv" python install 3.11
 "$HOME/.local/bin/uv" venv --seed --python 3.11 ai/.venv
-npm ci
-test ! -e .env || { echo "Use the existing installation update instructions"; exit 1; }
+npm ci --include=dev
 cp .env.example .env
 ai/.venv/bin/python - <<'PY'
 from pathlib import Path
@@ -84,25 +117,30 @@ PY
 chmod 600 .env
 py=ai/.venv/bin/python
 read -r -p 'Choose cpu or cuda: ' profile
-"$py" ai/install-profile.py "$profile" && npm run setup
+"$py" ai/install-profile.py "$profile"
+npm run setup
+)
 ```
 
-Enter `cpu` for Intel or `cuda` for NVIDIA when prompted above. After successful setup, create the administrator only on a fresh database.
+Choose `cpu` for reliable CPU inference, including on the T500 workstation. Choose `cuda` only to request the NVIDIA wheel download. After successful setup, create the administrator only on a fresh database.
 
 ```bash
+(
+set -e
 read -r -p 'Administrator email: ' ADMIN_EMAIL
 read -r -s -p 'Administrator password: ' ADMIN_PASSWORD; printf '\n'
 export ADMIN_EMAIL ADMIN_PASSWORD
 npm run admin:create
 unset ADMIN_EMAIL ADMIN_PASSWORD
 npm run start:local
+)
 ```
 
-Open `http://localhost:3000/sign-in`. The launcher uses `ai/.venv/bin/python`. Confirm the selected profile in System Status.
+Open `http://localhost:3000/sign-in`. The launcher uses `ai/.venv/bin/python`. Confirm the selected profile in System Status. Stop both services with Ctrl+C after jobs finish. On later launches run `npm run start:local` only.
 
 ## Switch or verify PyTorch on an existing machine
 
-Finish active jobs and stop both services with Ctrl+C. Pull the release as described below. Keep the local database, storage, administrator and `.env`. Run these commands from the clone root using its Python 3.11 virtual environment. The profile installer uses the selected wheel index first, retains both exact build labels while installing the shared requirements, then installs the local engine and runs checks. Startup never installs dependencies.
+Finish active jobs and stop both services with Ctrl+C. Use the update section first if the clone is behind. Keep the local database, storage, administrator and `.env`. Run these commands from the clone root using its Python 3.11 virtual environment. The profile installer uses the selected wheel index first, retains both exact build labels while installing the shared requirements, then installs the local engine and runs checks. Startup never installs dependencies.
 
 **Windows PowerShell**
 
@@ -115,7 +153,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Inspect the failed check before startup.' }
 npm.cmd run start:local
 ```
 
-**Pop!_OS Bash, including a Quadro T500 showing `2.7.1+cpu`**
+**Pop!_OS Bash, optional switch from CPU to CUDA**
 
 ```bash
 py=ai/.venv/bin/python
@@ -124,11 +162,13 @@ nvidia-smi
 "$py" ai/install-profile.py cuda && npm run start:local
 ```
 
-For CPU use `ai/.venv/bin/python ai/install-profile.py cpu && npm run start:local` instead. Skip `nvidia-smi` on CPU. To verify without installing, append `--check-only` to the profile command, for example `& $py ai/install-profile.py cuda --check-only` or `"$py" ai/install-profile.py cpu --check-only`. Add `--rapidocr` to install or check the optional OCR profile in the same operation.
+To deliberately install CPU-only PyTorch use `ai/.venv/bin/python ai/install-profile.py cpu && npm run start:local` instead. Skip `nvidia-smi` on CPU. To verify without installing, append `--check-only` to the profile command, for example `& $py ai/install-profile.py cuda --check-only` or `"$py" ai/install-profile.py cpu --check-only`. Add `--rapidocr` to install or check the optional OCR profile in the same operation.
 
 Verify CUDA independently with `& $py ai/verify-cuda.py` on Windows or `"$py" ai/verify-cuda.py` on Linux. Expect `2.7.1+cu128`, runtime 12.8, the device name, `cuda_available: true` and `tensor_check: 32768.0`. CPU-only PyTorch reports `2.7.1+cpu` and runtime `None`. A working driver alone cannot enable CUDA in that build. These profiles use [PyTorch's 2.7.1 wheel channels](https://pytorch.org/get-started/previous-versions/#v271). An unqualified version pin can retain the other build under [Python version matching rules](https://packaging.python.org/en/latest/specifications/version-specifiers/#version-matching).
 
 If GPU execution fails with the CUDA build, check driver compatibility and available GPU memory. Close other GPU applications and retry the verifier. Select CPU explicitly if necessary. System Status probes the first visible GPU in a short-lived child, caching success for 90 seconds and failure for 10 seconds. Workers check execution again. For 2 GiB use YOLO11n with **Low Memory**. Even small jobs can exceed available memory, particularly during validation. Do not restart a failed job with unchanged settings if the device is full.
+
+A failed `pip check` names the package with an unmet requirement. The extra EasyOCR package on the original Windows machine asks for `opencv-python-headless`. Neither belongs to the V1 profiles. Avoid layering a second OpenCV distribution over the pinned `opencv-python`. Check the reported package and environment before making changes. RapidOCR and Tesseract do not require EasyOCR.
 
 ## Vehicle OCR on an existing workstation
 
@@ -155,7 +195,9 @@ winget install --id UB-Mannheim.TesseractOCR --exact --source winget
 
 ```bash
 sudo apt update
-sudo apt install -y libgl1 libglib2.0-0 libgomp1
+glib=libglib2.0-0
+if apt-cache show libglib2.0-0t64 >/dev/null 2>&1; then glib=libglib2.0-0t64; fi
+sudo apt install -y libgl1 "$glib" libgomp1
 # Tesseract only or consensus
 sudo apt install -y tesseract-ocr tesseract-ocr-eng
 command -v tesseract
@@ -192,6 +234,15 @@ V1 starts with record matching hidden. Configure the plate and vehicle classes o
 
 For the vehicle record demo, use **Settings → Optional Features → Knowledge Base Integration**. The preference persists in this browser for the same protocol, host and port. Enable it separately on another machine. Disabling it hides the frontend, including saved links and bookmarked record pages. It leaves stored data, permissions and backend processing unchanged. Never rely on this switch to restrict API access. No schema change, Python installation or restart is required for the switch.
 
+## Private transfer
+
+Git carries the source, schema, migrations, dependency pins, scripts, tests, `.env.example` and reviewed documentation. Each workstation owns its credentials, administrator, SQLite database, virtual environment, models and files. Never exchange a live database or copy a Windows virtual environment to Linux. Transfer only permitted data over a private channel.
+
+1. **Datasets** — download the retained original ZIP from Datasets, or locate the original licensed ZIP for an older import. To move predictions, use the YOLO dataset export and review the proposed labels. Compare `Get-FileHash -Algorithm SHA256 .\dataset.zip` with `sha256sum dataset.zip`. In the destination project import the ZIP, check the split counts, class order and sample annotations. Keep licensing and attribution. A prediction export is not independent ground truth.
+2. **Models** — in Model Registry export a portable package. Record the trusted source checkpoint SHA-256 independently. Compare archive hashes after transfer, then **Import package** in the destination project. An administrator must check the source digest and ordered classes, enter the **Trusted SHA-256 checksum** and **Validate checkpoint** using the running engine. Only do this for a trusted source. Check the resulting model, available validation and test artifacts and a CPU Quick Test. Packages do not transfer accounts, datasets, complete historical jobs, saved results or Knowledge Base data. Recheck OCR roles and options locally.
+3. **Fictional vehicle demo** — enable **Settings → Optional Features → Knowledge Base Integration** on both machines. Export only fictional records as UTF-8 CSV. On the receiving project apply the Vehicle Registry template or reproduce the source field keys, types and options. Preview and import valid rows once. Search the identifier first to avoid duplicates. Set the model's vehicle and plate classes, process the separately transferred image, compare the reading with the crop and confirm or correct the candidate. Save and reopen it. See [private pickup bundle and hashes](reports/github-and-popos-update-readiness.md#transfer-the-demonstration-privately).
+4. **Complete Construction PPE experiment** — follow the [file list and registration instructions](../README.md#transfer-and-register-the-completed-50-epoch-experiment) for this specific 50-epoch run. Use the documented relative paths and hashes. No retraining is needed.
+
 ## Demo and existing model
 
 The [academic demo guide](academic-demo-guide.md) describes a read-only preview (`npm run demo:setup`) and an explicit `npm run demo:setup -- --apply` that creates a separate demo project. First transfer the licensed dataset ZIP and completed run bundle into the [exact relative paths and checksums in README](../README.md#transfer-and-register-the-completed-50-epoch-experiment), then run `npm run import:phase2` (`npm.cmd` on Windows). This registers the 50-epoch model, ordered 12-class mapping, and existing validation/test artifacts without training. Alternatively, import a portable model package in Model Registry, supply the independently recorded source checksum, validate the checkpoint with the engine, then run inference. A package alone does not transfer the dataset or Knowledge Base.
@@ -200,35 +251,79 @@ After installation, follow the [acceptance checklist](final-acceptance-checklist
 
 ## Update an existing installation
 
-For the current release follow the [V1 update steps](reports/v1-optional-knowledge-release.md#existing-pop_os-installation). Stop both services. Preserve the ignored `.env`, SQLite file, and `storage/files`. Back up the existing SQLite database **before** pulling a migration update; the script makes a consistent, integrity-checked copy under ignored `storage/backups`:
+**Pop!_OS** — use the [complete existing-clone commands](reports/v1-0-0-release-readiness.md#existing-pop_os-update). They back up first and preserve the active Python profile. Do not use the fresh installation instructions.
+
+**Windows** — finish jobs, stop both services with Ctrl+C, and keep a private backup of `.env` and `storage/files` or your custom storage root. Open PowerShell in the existing clone on `main` after the owner publishes. Confirm the expected `origin` in GitHub Desktop. The following block uses the local backup utility before fetching. Keep the verified copy off the machine too.
 
 ```powershell
-# Windows PowerShell, from the existing clone
-npx.cmd tsx scripts/backup-db.ts
-# Pull in GitHub Desktop, then:
-npm.cmd ci
-npm.cmd run setup
-npm.cmd run start:local
+& {
+  $ErrorActionPreference = 'Stop'
+  if ((git branch --show-current) -ne 'main' -or (git status --porcelain)) { throw 'Check branch and save local work.' }
+  if ((git rev-parse --abbrev-ref --symbolic-full-name '@{u}') -ne 'origin/main') { throw 'Check upstream.' }
+  $before = git rev-parse HEAD
+  Write-Output "Previous commit $before"
+  & .\node_modules\.bin\tsx.cmd scripts/backup-db.ts
+  if ($LASTEXITCODE -ne 0) { throw 'Backup failed. Stop here.' }
+  git fetch --no-tags origin main
+  if ($LASTEXITCODE -ne 0) { throw 'Check access to origin.' }
+  git cat-file -e 'FETCH_HEAD:src/app/api/jobs/[id]/logs/route.ts'
+  if ($LASTEXITCODE -ne 0) { throw 'Wait for the final V1 commit.' }
+  git merge --ff-only --no-overwrite-ignore FETCH_HEAD
+  if ($LASTEXITCODE -ne 0) { throw 'Preserve local work and inspect the branch.' }
+  git diff --quiet $before HEAD -- package.json package-lock.json
+  $changed = $LASTEXITCODE -ne 0
+  npm.cmd ls --depth=0 | Out-Null
+  if ($changed -or $LASTEXITCODE -ne 0) {
+    npm.cmd ci --include=dev
+    if ($LASTEXITCODE -ne 0) { throw 'Resolve Node dependency errors.' }
+  }
+  git diff --name-only $before HEAD -- ai/requirements ai/pyproject.toml
+  npm.cmd run setup
+  if ($LASTEXITCODE -ne 0) { throw 'Inspect migration status before continuing.' }
+  & .\node_modules\.bin\prisma.cmd migrate status
+  if ($LASTEXITCODE -ne 0) { throw 'Check the migration error and keep the backup.' }
+  npm.cmd run start:local
+}
 ```
+
+No reinstall of a working Python profile is required. If the Python inputs changed, verify your selected profile below before starting jobs. The [administrator reset guide](windows-publication-and-transfer.md) covers credential changes. Never run `admin:create` to update an existing account.
+
+### Offline backup fallback
+
+Only if the existing Linux checkout lacks `tsx`, its native SQLite binding or `scripts/backup-db.ts`. Stop the services. Verify locally that `DATABASE_URL` is `file:../storage/localvision.db`. If different, replace the source below with the actual path resolved relative to `prisma/`. Default destination is a fresh directory in your home folder. Run from the clone root.
 
 ```bash
-# Pop!_OS with unchanged Python dependencies. For OCR use the guide above.
-./node_modules/.bin/tsx scripts/backup-db.ts
-git pull --ff-only
-npm ci
-npm run setup
-npm run start:local
+ai/.venv/bin/python - <<'PY'
+import os, pathlib, sqlite3, tempfile
+os.umask(0o077)
+src = pathlib.Path("storage/localvision.db").resolve(strict=True)
+dest = pathlib.Path(tempfile.mkdtemp(prefix="localvision-sqlite-", dir=pathlib.Path.home())) / "backup.db"
+a = sqlite3.connect(src.as_uri() + "?mode=ro", uri=True)
+b = sqlite3.connect(dest)
+try:
+    a.backup(b)
+    if b.execute("PRAGMA quick_check").fetchall() != [("ok",)]:
+        raise SystemExit("Backup failed integrity check")
+finally:
+    b.close()
+    a.close()
+print("Verified SQLite backup", dest)
+PY
 ```
 
-If Python dependencies changed, run the profile installer for the chosen build before startup. Do not rerun `admin:create` on an existing account; the [administrator reset guide](windows-publication-and-transfer.md) covers credential changes. Git pulls update source, lockfiles, migrations, scripts, tests and docs. They do not overwrite ignored local secrets, databases, datasets, weights, results or uploads. Git cannot protect a file that was already tracked, so inspect the publication set before the first commit.
+Only after a verified backup, rerun the [normal update](reports/v1-0-0-release-readiness.md#back-up-and-fast-forward) with the three lines starting at `test -x ./node_modules/.bin/tsx` through the invocation of `scripts/backup-db.ts` replaced by `echo "Offline backup verified"`. If tools were missing, run `npm ci --include=dev` immediately after the fast-forward. Do not try to solve a failed integrity check this way.
 
 ## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Engine unavailable | `AI_ENGINE_TOKEN` matches for both local services through `.env`; `AI_ENGINE_PORT` and `AI_ENGINE_URL` match; `ai/.venv` exists. |
+| Engine unavailable | Start from the clone root. Check the shared `.env`, matching `AI_ENGINE_PORT` and `AI_ENGINE_URL`, token length and `ai/.venv` interpreter. |
 | Address already in use | Stop the old local process or set aligned `WEB_PORT`/`BETTER_AUTH_URL` and `AI_ENGINE_PORT`/`AI_ENGINE_URL`. Trusted local auth origins cover only the configured web port. |
 | CUDA unavailable | Check NVIDIA driver and CUDA wheel profile; use CPU on non-NVIDIA hardware. |
-| Database migration fails | Keep the backup, inspect `npx prisma migrate status`, and resolve the specific error before restarting. Never reset an existing database to fix installation. |
+| Database migration fails | Keep the backup, inspect the local Prisma CLI with `migrate status`, and resolve the specific error before restarting. Never reset an existing database to fix installation. |
 | Transferred model unavailable | Check exact relative file paths and SHA-256, run `import:phase2` or validate the portable package with the running engine. |
 | Older dataset ZIP cannot download | Earlier imports did not retain the original ZIP; extracted files and labels remain available. New imports retain it. |
+| Native SQLite module fails | Use the workstation’s own Node installation and `npm ci --include=dev` after a backup. Do not move `node_modules` between platforms. |
+| Sign-in fails on loopback | Use the configured origin consistently. Restart after changing both port settings. `start:local` runs the development web server locally. Production mode requires secure cookies and an HTTPS deployment. |
+| OCR unavailable | Check the chosen backend and executable path or initialize RapidOCR in the exact `ai/.venv`. Restart after editing `.env`. |
+| Database looks empty | Stop. Inspect the original `DATABASE_URL` relative to `prisma/` and `STORAGE_ROOT` relative to the clone. Do not create another administrator or reset the database. |

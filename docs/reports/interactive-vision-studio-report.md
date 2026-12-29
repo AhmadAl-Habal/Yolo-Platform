@@ -58,7 +58,7 @@ No new Node or Python dependency, environment variable, or Prisma migration was 
 **Windows PowerShell**
 
 ```powershell
-cd 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd ci
 npm.cmd run setup
 npm.cmd run start:local

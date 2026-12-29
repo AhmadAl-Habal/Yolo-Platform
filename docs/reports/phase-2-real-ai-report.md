@@ -71,7 +71,7 @@ The batch wall times include model setup, I/O, and drawing, so they should not b
 Run from PowerShell in the project directory:
 
 ```powershell
-Set-Location 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 $env:PYTHONUTF8 = '1'
 $env:PYTHONPATH = 'ai/src'
 ai\.venv\Scripts\python.exe ai\verify-cuda.py

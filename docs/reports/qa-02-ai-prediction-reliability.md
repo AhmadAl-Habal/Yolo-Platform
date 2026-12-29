@@ -219,7 +219,7 @@ Windows, Python 3.11.9, PyTorch 2.7.1+cu128, CUDA 12.8, Ultralytics 8.3.253, RTX
 Reproduce the checks in this workspace with the original local evidence files present. A clean checkout does not include these ignored files. The real-output tests are opt-in.
 
 ```powershell
-Set-Location 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 $env:LOCALVISION_PHASE3_PREDICTIONS = (Resolve-Path 'storage/phase3-qa-c49292f9448a/cpu-predictions.json').Path
 $env:LOCALVISION_REAL_CONSENSUS_PREDICTIONS = (Resolve-Path 'storage/plate-ocr-evaluation/real-consensus-predictions.json').Path
 $env:LOCALVISION_QA02_DEMO = (Resolve-Path 'storage/qa-02/demo.json').Path

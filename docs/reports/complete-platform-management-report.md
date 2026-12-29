@@ -53,7 +53,7 @@ No new Node or Python dependency or environment variable was introduced. Keep `.
 **Windows PowerShell**
 
 ```powershell
-cd 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd ci
 npx.cmd tsx scripts/backup-db.ts
 npm.cmd run setup

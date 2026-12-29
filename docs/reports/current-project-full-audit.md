@@ -1,6 +1,6 @@
 # LocalVision AI — current project audit
 
-Audited 19 December 2026 at `D:\Work\Projects\شبكات عصبونية`. This is an inspection, not a claim that an AI model has run. No application source, credentials, database records, or stored artifacts were changed. `next build` refreshed generated `.next` output; Vitest used and removed its isolated test database.
+Audited 19 December 2026 at the repository root. This is an inspection, not a claim that an AI model has run. No application source, credentials, database records, or stored artifacts were changed. `next build` refreshed generated `.next` output; Vitest used and removed its isolated test database.
 
 ## 1. Executive summary
 
@@ -8,7 +8,7 @@ The web platform compiles, its six unit tests pass, and its three SQLite migrati
 
 ## 2. Repository, reports, and migration integrity
 
-This directory has **no `.git` directory**. `git status --short` exits 128, so branch, tracked changes, commit history, and whether files were omitted during relocation cannot be determined. Recovering a Git checkout or metadata is a P0 task. The current tree includes `src/app`, `src/components`, `src/server`, `src/lib`, `prisma/schema.prisma` and three migrations, `scripts`, `tests`, `ai`, `docs`, `public`, `storage`, `node_modules`, and generated `.next`. Runtime/generated material includes `.env`, SQLite, `storage/files`, `.next`, `tsconfig.tsbuildinfo`, Python bytecode, and installed Node packages. No source-tree references to the previous `D:\شبكات عصبونية` path were found in `docs`, `src`, `ai`, `scripts`, `prisma`, `README.md`, or `.env.example`; generated caches may contain historical paths and are not source of truth.
+This directory has **no `.git` directory**. `git status --short` exits 128, so branch, tracked changes, commit history, and whether files were omitted during relocation cannot be determined. Recovering a Git checkout or metadata is a P0 task. The current tree includes `src/app`, `src/components`, `src/server`, `src/lib`, `prisma/schema.prisma` and three migrations, `scripts`, `tests`, `ai`, `docs`, `public`, `storage`, `node_modules`, and generated `.next`. Runtime/generated material includes `.env`, SQLite, `storage/files`, `.next`, `tsconfig.tsbuildinfo`, Python bytecode, and installed Node packages. No source-tree references to the pre-migration path were found in `docs`, `src`, `ai`, `scripts`, `prisma`, `README.md`, or `.env.example`; generated caches may contain historical paths and are not source of truth.
 
 All four prior reports were read: `phase-1-completion-report.md`, `phase-2-completion-report.md`, `web-platform-final-report.md`, and `ai-phase-1-completion-report.md`. Their web compilation and test claims are supported by this audit's checks. Their claim that an AI virtual environment existed applied to the old installation; it is absent here. The older README and architecture document say no Python module exists, while the three current Python source modules do exist. Prior sign-in tests used an isolated temporary database and never demonstrated a persistent administrator in this relocated database. The prior AI report explicitly says training did not happen. No report provides evidence of real completed model training.
 
@@ -22,7 +22,7 @@ All four prior reports were read: `phase-1-completion-report.md`, `phase-2-compl
 | GPU | NVIDIA GeForce RTX 3070 Laptop GPU; `nvidia-smi` reports 8,192 MiB VRAM and driver 621.47; Intel Iris Xe is also present |
 | Disk D: | about 131.5 GB free during inspection |
 | Node / npm / Git | Node 26.15.0, npm 11.21.3, Git 2.56.1.windows.2 |
-| Python / launcher / pip | `python` resolves only to Windows Store app alias and reports Python not found; `py` and `pip` commands absent. `ai/.venv/Scripts/python.exe` absent. No `.venv` found under `D:\Work`. PyTorch/Ultralytics cannot be queried in a usable interpreter; no relevant installation is verified. |
+| Python / launcher / pip | `python` resolves only to Windows Store app alias and reports Python not found; `py` and `pip` commands absent. `ai/.venv/Scripts/python.exe` absent. No `.venv` found under the workspace folder. PyTorch/Ultralytics cannot be queried in a usable interpreter; no relevant installation is verified. |
 | PowerShell policy | `LocalMachine=RemoteSigned`, other scopes undefined. `npm.ps1` ran successfully in this session, so the earlier block is not currently reproducible. Use `npm.cmd` in recovery commands to avoid policy dependence. |
 
 The NVIDIA driver and GPU are visible; **CUDA PyTorch execution remains unverified**. `Win32_VideoController.AdapterRAM` is inaccurate for this GPU (about 4 GB); the 8,192 MiB figure is from `nvidia-smi`. The current training workstation matches the stated i7/RTX 3070/32 GB profile. The separate Intel demonstration workstation was not inspected.
@@ -132,7 +132,7 @@ Effort ranges are engineering estimates, assuming one developer and a small anno
 Run only **after audit review and approval**. These are proposed commands, not commands executed during this audit. From PowerShell:
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 # Install Python 3.11 from python.org or an approved package source first.
 py -3.11 -m venv ai\.venv
 $env:PYTHONUTF8 = '1'

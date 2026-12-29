@@ -85,7 +85,7 @@ Python tests include an unrelated generic dataset fixture and contract/serializa
 From PowerShell:
 
 ```powershell
-Set-Location -LiteralPath 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 npm.cmd run import:phase2
 npm.cmd run start:local
 ```

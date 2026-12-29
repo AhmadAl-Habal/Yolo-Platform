@@ -133,7 +133,7 @@ The original disabled-button cause remains unconfirmed. The browser accepted ten
 The full suite includes simulated engines, temporary SQLite, jsdom controls and replayed detector outputs. Only the real browser and job rows above establish live behavior. The Python OCR test uses a generated fictional plate. It is separate from the live RapidOCR observation. The previous 143-test and 146-test runs preceded these fixes.
 
 ```powershell
-Set-Location 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 $env:LOCALVISION_PHASE3_PREDICTIONS = (Resolve-Path 'storage/phase3-qa-c49292f9448a/cpu-predictions.json').Path
 $env:LOCALVISION_REAL_CONSENSUS_PREDICTIONS = (Resolve-Path 'storage/plate-ocr-evaluation/real-consensus-predictions.json').Path
 $env:LOCALVISION_TESSERACT = 'C:\Program Files\Tesseract-OCR\tesseract.exe'
@@ -153,7 +153,7 @@ npm.cmd run build
 5. The existing web and engine services were left running separately for this test. On a later cold start with both service ports free, use the established launcher below with the existing configuration. Do not start another copy over the running services.
 
 ```powershell
-Set-Location 'D:\Work\Projects\شبكات عصبونية'
+Set-Location -LiteralPath (git rev-parse --show-toplevel)
 $env:WEB_PORT = '3001'
 $env:BETTER_AUTH_URL = 'http://localhost:3001'
 $env:AI_ENGINE_PORT = '8000'

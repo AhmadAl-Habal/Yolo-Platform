@@ -1,11 +1,22 @@
-# Proposed LocalVision AI v1.0.0 release notes
+# LocalVision AI v1.0.0 · Local Edition
 
-**Status: candidate for owner acceptance, not published or tagged.** The source package version remains `0.1.0` until acceptance.
+**Draft for the owner’s GitHub release.** The proposed tag is `v1.0.0`. This is a local, authenticated application for Windows and Linux x86-64.
 
-LocalVision AI runs a local authenticated Next.js/SQLite application beside a token-protected FastAPI YOLO11 engine. It covers project and YOLO dataset management, an annotation explorer, class colors, base models and advanced training, trusted model registration, validation/test analytics, Quick Test, image batches, interactive saved results, portable packages, and a project Knowledge Base with explicit class and manual identifier links. The optional academic demo reuses a real completed 50-epoch Construction PPE model and its licensed dataset.
+## What ships
 
-**Target profiles:** Windows 11 NVIDIA CUDA for training/inference, Windows CPU inference, and Pop!_OS CPU inference. Windows CUDA/CPU code paths were exercised in final QA; actual Pop!_OS acceptance is still pending. Use [installation.md](installation.md) for fresh installs and updates. Transfer datasets, models and evaluation artifacts privately; Git contains only source and templates. On an existing installation, stop services, back up SQLite with `scripts/backup-db.ts`, pull, run `npm ci` and `npm run setup`, then restart. Python requirements are profile-specific.
+- Project and class management, annotated dataset preview, YOLO and Roboflow ZIP validation and versioned imports.
+- Official YOLO11 architecture selection, explicit weight installation, low-memory presets, fine-tuning, training history and job logs.
+- Validated model registration, private portable packages and evaluation with separate validation and held-out test measurements.
+- Prediction Studio with automatically saved Prediction Jobs and one-image Quick Test with explicit saving. Interactive inspection, standalone OCR and retry, reviewed record linking and YOLO export are included.
+- English and Arabic interfaces, RTL, light and dark themes. Knowledge Base Integration, Storage Diagnostics, Original Training Artifacts and Image Sources start hidden for new browser profiles. Hiding them preserves data.
+- [Arabic user manual](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/manual/LocalVision_AI_V1_User_Manual_AR.pdf) and [Arabic technical and scientific report](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/technical-report/LocalVision_AI_V1_Technical_Scientific_Report_AR.pdf). HTML versions and supporting assets are in the repository.
 
-**Measured verification:** 45 Vitest tests and 16 Python tests passed; TypeScript, ESLint, production build and seven fresh-database migrations passed. Existing 50-epoch held-out test metrics are precision 0.862717, recall 0.700092, mAP50 0.766891 and mAP50–95 0.548717. Two real held-out images yielded 10 and 13 detections on each of Windows CUDA and CPU, with structured predictions and annotated images. These metrics do not imply a safety certification or a guaranteed result on another domain.
+## Install or update
 
-**Known limits:** Pop!_OS runtime and Intel latency, exhaustive browser acceptance, and real interrupted-run resume remain unverified. Earlier dataset imports may lack their original ZIP. A portable model package does not transfer full datasets, accounts, historical jobs or Knowledge Base records. See [known-limitations.md](known-limitations.md), the [final report](reports/final-release-readiness-report.md), and the [owner checklist](final-acceptance-checklist.md).
+Read the [installation guide](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/installation.md) or use the [existing Pop!_OS update commands](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/reports/v1-0-0-release-readiness.md#existing-pop_os-update). Back up the database and private files before updating. Apply the seven existing migrations through `npm run setup`. This release preparation introduces no new migration. Keep a working Python environment. CPU, CUDA and optional OCR installation are separate decisions.
+
+Use `npm.cmd run start:local` in PowerShell or `npm run start:local` in Bash. The default address is [http://localhost:3000/sign-in](http://localhost:3000/sign-in). Keep credentials, datasets, trained weights, records and results private. Follow the [transfer guide](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/installation.md#private-transfer) to reuse trusted models.
+
+## Limits
+
+The physical Pop!_OS T500 remains to be tested. Its 2 GiB of VRAM can limit even small workloads. Validate OCR against the image and review generated labels. A single-image export cannot supply an independent validation split. Older dataset imports may lack the original ZIP. Detection mAP does not measure OCR accuracy. See [verification and owner checks](https://github.com/AhmadAl-Habal/Yolo-Platform/blob/v1.0.0/docs/reports/v1-0-0-release-readiness.md).

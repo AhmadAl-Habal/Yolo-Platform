@@ -4,6 +4,8 @@
 *.env
 *.env.*
 !.env.example
+.envrc
+.secrets/
 *.pem
 *.key
 *.p12
@@ -69,14 +71,24 @@ incoming-datasets/
 /qa-tmp/
 /test-results/
 /playwright-report/
+.auth/
+storageState.json
+storage-state.json
+*.storage-state.json
+auth-state.json
+*.session.json
+*.har
 
 # Local databases and backups.
 *.db
 *.db-*
+*.db.*
 *.sqlite
 *.sqlite-*
+*.sqlite.*
 *.sqlite3
 *.sqlite3-*
+*.sqlite3.*
 *.db3
 *.db3-*
 *.sqlitedb
@@ -121,6 +133,10 @@ openvino_model/
 # Logs and operating-system clutter.
 *.log
 logs/
+# The protected job log endpoint is source code, not a runtime log.
+!/src/app/api/jobs/*/logs/
+/src/app/api/jobs/*/logs/*
+!/src/app/api/jobs/*/logs/route.ts
 *.tmp
 *.temp
 *.part
