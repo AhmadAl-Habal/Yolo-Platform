@@ -1,12 +1,33 @@
 # LocalVision AI
 
+[Windows and Pop!_OS setup, CUDA repair, OCR and ZIP troubleshooting](docs/installation.md) · [Cross-platform release checks](docs/reports/cross-platform-stabilization.md)
+
 LocalVision AI is a local object detection platform. Next.js manages projects, datasets, models, authentication, and saved results. The FastAPI engine runs YOLO11 training, evaluation, and inference. Public registration is disabled.
+
+## Optional features in V1
+
+In **Settings → Optional Features**, each switch starts off and applies independently in the current browser. Existing preferences survive the update.
+
+- **Enable Storage Diagnostics** reveals a read-only scan in System Status. Disk capacity stays visible. Open Storage usage for counts without scanning references.
+- **Show Original Training Artifacts** offers expandable, downloadable saved curves where available. Interactive charts, confusion and Precision–Recall plots, and original CSV downloads remain available independently.
+- **Enable Image Sources** shows source management, library upload choices, filters and source metadata. Hiding the controls preserves existing relationships.
+- **Knowledge Base Integration** restores optional record matching as described below.
+
+See the [owner review and publication checklist](docs/reports/v1-owner-review.md).
+
+### Knowledge Base integration
+
+**Off by default.** For the computer vision demo, leave it off. Configure OCR in Model Registry and use Prediction or Quick Test to see the crop, text, OCR engine and confidence. Retry OCR and save or reopen Results in either mode.
+
+For record matching, turn on **Settings → Optional Features → Knowledge Base Integration** (الإعدادات ← الميزات الاختيارية ← الربط مع قاعدة المعرفة). This takes effect immediately in this browser, including other tabs on the same site. Use the same host and port after restarting. A new browser, a different site address or cleared site storage starts with integration off.
+
+Disabling it hides record controls, project links and historical matches. It keeps records, fields, links and OCR settings intact. The switch only changes the frontend. Authenticated APIs and server processing keep their existing permissions and behavior. See the [V1 release checks and Pop!_OS update](docs/reports/v1-optional-knowledge-release.md).
 
 ## Vehicle and plate review
 
-Open **Model Registry → License Plate Recognition (OCR)** on a compatible validated model. Save the plate and vehicle roles. Follow its **Knowledge Base** link and verify the displayed project. In a new project, **Fields → Apply Vehicle Registry template** adds the seven owner and vehicle fields. Use the record identifier for the plate. The Windows vehicle project already has these fields and the fictional record.
+Open **Model Registry → License Plate Recognition (OCR)** on a compatible validated model. Save the plate and vehicle roles. For the optional record demo, enable the integration in Settings, then follow the model’s **Knowledge Base** link and verify the displayed project. In a new project, **Fields → Apply Vehicle Registry template** adds the seven owner and vehicle fields. Use the record identifier for the plate. The Windows vehicle project already has these fields and the fictional record.
 
-In **Prediction** or **Quick Test**, select the model and image. Readable plates prefill the inspector and search the current project. Compare the plate crop, vehicle and suggested record, correct the text if needed, then choose **Confirm record link**. In Quick Test choose **Save to Results**. Saved links retain the reviewed details. A single OCR engine can suggest a record. Automatic links still require the stricter consensus and association checks.
+In **Prediction** or **Quick Test**, select the model and image. With integration on, readable plates prefill the inspector and search the current project. Compare the plate crop, vehicle and suggested record, correct the text if needed, then choose **Confirm record link**. In Quick Test choose **Save to Results**. Saved links retain the reviewed details. A single OCR engine can suggest a record. Automatic links still require the stricter consensus and association checks.
 
 - [Windows pickup demonstration and verified results](docs/reports/owner-ocr-knowledge-base-refinement-report.md)
 - [Update an existing Pop!_OS CPU installation, enable RapidOCR and import the private demonstration](docs/reports/github-and-popos-update-readiness.md)
@@ -21,19 +42,23 @@ Use the language selector on sign-in or in the header to switch English and Arab
 
 Each project has a separate Knowledge Base. The [prepared pickup example](docs/reports/owner-ocr-knowledge-base-refinement-report.md) shows automatic candidate lookup followed by a reviewed record link. This example does not establish the reliability of unattended matching. A fresh clone has no local demo records.
 
-The installation profiles are **Windows 11 with NVIDIA CUDA** for training and inference, and **Pop!_OS on Intel hardware with CPU-only PyTorch** for inference. The Pop!_OS profile still needs acceptance testing on that workstation. Run commands from the repository root. Each computer keeps its own `.env`, SQLite database, virtual environment, and `storage/files` directory.
+Windows and Pop!_OS x86-64 use the same explicit `cpu` and `cuda` profiles. Start in the repository root. Each workstation keeps its own `.env`, SQLite database, Python virtual environment and `storage/files`. Pop!_OS hardware acceptance is pending.
 
 ## Academic demonstration
 
 The [academic demo guide](docs/academic-demo-guide.md) gives 5, 10, and 20 minute presentation sequences and an optional second-domain workflow. After importing the verified Construction PPE experiment with `npm run import:phase2`, preview the demo setup with `npm run demo:setup`. Run `npm run demo:setup -- --apply` **only when you choose to create** the separate `Construction PPE Academic Demo` project in the current local database. Repeating the command reuses its project, dataset, model, class records, Knowledge Base records, and example images. It verifies the original 50-epoch checkpoint and evaluation first, shares the already imported dataset and evaluation artifacts, and links or copies only a small checkpoint and two held-out example images. It never trains or downloads data. See the guide for Windows/Pop!_OS commands, transfer requirements, and the distinction between held-out images and new external photographs.
 
-## Base Models and Training Studio
+## Architecture and Training Studio
 
-Open **Training Jobs** after starting both services. The Base Models section lists official YOLO11n/s/m/l/x detection weights separately from project models. Published COCO validation mAP and parameter/FLOP counts are reference results, not evaluations of your dataset. Installation is explicit: choose **Install weights** for a model, watch measured byte progress, and retry or cancel if needed. Files are cached under the ignored `storage/files/base-models/` directory. A previously identified local `yolo11n.pt` is usable on the Windows workstation without another download; its recorded SHA-256 identifies the local artifact, while the official release does not publish a digest. Managed weights can be removed when no training job is using them. Offline training can reuse installed weights.
+In **Training Jobs** select an **Architecture**. For missing official weights, **Install weights** beside the selector opens **Available Architectures** at the selected card. Use the card’s install button to start the download. Installing weights preserves the form and rechecks readiness. Only **Start training** requests a job.
 
-Select an active project, a ready dataset version and a training name. New experiments default to YOLO11n, official pretrained weights and **Balanced Training** (50 epochs). The device defaults to available CUDA, otherwise CPU. You can change epochs, architecture and device. Changing the preset resets epochs, device and its internal settings. It preserves the architecture. **Quick Smoke Test** checks the workflow in one epoch. **Extended Training** allows 100 epochs. **Low Memory** uses smaller inputs and batches. **CPU-Compatible** starts on CPU with 20 epochs.
+The catalog lists official YOLO11n/s/m/l/x detection weights separately from project models. Published COCO validation mAP and parameter/FLOP counts describe the reference benchmark. Watch measured byte progress and retry or cancel if needed. Files are cached under the ignored `storage/files/base-models/` directory. A previously identified local `yolo11n.pt` is usable on the Windows workstation without another download. Its recorded SHA-256 identifies the local artifact, while the official release does not publish a digest. Managed weights can be removed when no training job is using them. Offline training can reuse installed weights.
 
-Choose **Start training** once. The server checks data, weights, hardware and configuration, then rechecks before creating a job. Resolve any blocking error and retry. Install missing official weights explicitly in the base-model section. Inspect effective settings, warnings and logs on the job detail page. **Fine-tune this model** uses a trusted source model. **Resume interrupted run** keeps the original dataset, architecture, device, epoch target and optimizer state when the checkpoint permits. **Duplicate settings** starts from a saved job configuration. The API still accepts scratch initialization and explicit advanced settings. Custom preset editing is hidden.
+Select a project, a ready dataset and a training name. New training uses YOLO11n and official pretrained weights. Verified CUDA is preferred when available. At up to 4 GiB, **Low Memory** is selected automatically (2 GiB uses 320 px and batch 1, 4 GiB uses 416 px and batch 2). Other devices retain **Balanced Training** (50 epochs). **Quick Smoke Test** runs one epoch with smaller settings on limited GPUs. **Extended Training** starts at 100 epochs. **CPU-Compatible** starts on CPU with 20 epochs. You can still select architecture, preset, device and epochs. Smaller inputs can reduce plate recall.
+
+Choose **Start training** once. The server checks the data, weights, hardware and configuration before creating a job. **Fine-tune using this model** starts a new run from the selected trusted checkpoint. **Resume interrupted run** keeps the original dataset, architecture, device, epoch target and optimizer state when the checkpoint permits. **Duplicate settings** copies a saved configuration. The API still accepts scratch initialization and advanced settings.
+
+In **Training History**, read completed and configured epochs on each card. **Inspect logs** opens the job’s own output inline. **More actions** groups secondary actions. **View details** opens the live monitor, where the worker log is initially collapsed. The nine-field configuration summary uses recorded values, including resolved optimizer settings where available. Full metadata remains under technical details.
 
 ### Prediction and training measurements
 
@@ -50,25 +75,25 @@ Install Node.js 24 with npm, Python 3.11 with the `py` launcher, and GitHub Desk
 ```powershell
 npm.cmd ci
 py -3.11 -m venv ai\.venv
-Copy-Item -LiteralPath '.env.example' -Destination '.env'
-$authSecret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$engineToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-(Get-Content -LiteralPath '.env') -replace '^BETTER_AUTH_SECRET=.*$', "BETTER_AUTH_SECRET=$authSecret" -replace '^AI_ENGINE_TOKEN=.*$', "AI_ENGINE_TOKEN=$engineToken" | Set-Content -LiteralPath '.env'
+if (Test-Path -LiteralPath '.env') { throw 'Use the update instructions for an existing installation.' }
+$authSecret = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$engineToken = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+if (!$authSecret -or !$engineToken) { throw 'Check Node.js before continuing.' }
+(Get-Content -LiteralPath '.env.example') -replace '^BETTER_AUTH_SECRET=.*$', "BETTER_AUTH_SECRET=$authSecret" -replace '^AI_ENGINE_TOKEN=.*$', "AI_ENGINE_TOKEN=$engineToken" | Set-Content -LiteralPath '.env' -Encoding ascii
 Remove-Variable authSecret,engineToken
 ```
 
-Install the CUDA wheel profile on the NVIDIA workstation:
+Choose `cuda` for NVIDIA or `cpu` for CPU-only use. The installer checks the chosen build.
 
 ```powershell
-& '.\ai\.venv\Scripts\python.exe' -m pip install -r 'ai\requirements\cuda.txt'
-& '.\ai\.venv\Scripts\python.exe' -m pip install -r 'ai\requirements\app.txt'
-& '.\ai\.venv\Scripts\python.exe' -m pip install -e 'ai' --no-deps
-& '.\ai\.venv\Scripts\python.exe' -m pip check
-& '.\ai\.venv\Scripts\python.exe' -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
+$py = '.\ai\.venv\Scripts\python.exe'
+$profileName = Read-Host 'Choose cpu or cuda'
+& $py ai/install-profile.py $profileName
+if ($LASTEXITCODE -ne 0) { throw 'Resolve the Python setup error before continuing.' }
 npm.cmd run setup
 ```
 
-For **Windows CPU inference**, use the same Windows commands with `ai\requirements\cpu.txt` in place of `ai\requirements\cuda.txt`. Keep the `app.txt`, editable AI package, `pip check`, `setup`, administrator and startup steps. Confirm `torch.cuda.is_available()` prints `False` and select CPU for analysis. The [installation guide](docs/installation.md) shows all three supported profiles together.
+The [installation guide](docs/installation.md) includes independent PyTorch verification, Linux GPU repair and OCR installation for both platforms.
 
 `setup` creates an empty SQLite file only on a fresh install, applies tracked Prisma migrations, and creates storage directories. It leaves an existing database intact. If this computer already has the application installed, retain its `.env`, database, and `storage/files` and use the update commands below.
 
@@ -102,11 +127,11 @@ Clone the private repository. Replace the URL below with its actual URL. These B
 
 ```bash
 sudo apt update
-sudo apt install -y git curl ca-certificates openssl
+sudo apt install -y git curl ca-certificates openssl libgl1 libgomp1 libglib2.0-0
 curl -fsSL https://deb.nodesource.com/setup_24.x | sudo -E bash -
 sudo apt install -y nodejs
 curl -LsSf https://astral.sh/uv/install.sh | sh
-git clone 'https://github.com/OWNER/REPOSITORY.git' localvision-ai
+git clone 'https://github.com/AhmadAl-Habal/Yolo-Platform.git' localvision-ai
 cd localvision-ai
 node --version
 npm --version
@@ -115,9 +140,10 @@ npm --version
 npm ci
 ```
 
-Create local secrets and install [CPU-only PyTorch 2.7.1 wheels](https://pytorch.org/get-started/previous-versions/) followed by the application's Python dependencies. The virtual environment has `pip`; no activation is needed.
+Create local secrets only for a fresh installation. Enter `cpu` for Intel or `cuda` to explicitly install NVIDIA dependencies. On an existing machine, use the [profile update instructions](docs/installation.md#switch-or-verify-pytorch-on-an-existing-machine).
 
 ```bash
+test ! -e .env || { echo "Use the existing installation update instructions"; exit 1; }
 cp .env.example .env
 ai/.venv/bin/python - <<'PY'
 from pathlib import Path
@@ -129,15 +155,12 @@ text = text.replace('AI_ENGINE_TOKEN=""', f'AI_ENGINE_TOKEN="{token_hex(32)}"')
 p.write_text(text, encoding='utf-8')
 PY
 chmod 600 .env
-ai/.venv/bin/python -m pip install -r ai/requirements/cpu.txt
-ai/.venv/bin/python -m pip install -r ai/requirements/app.txt
-ai/.venv/bin/python -m pip install -e ai --no-deps
-ai/.venv/bin/python -m pip check
-ai/.venv/bin/python -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
-npm run setup
+py=ai/.venv/bin/python
+read -r -p 'Choose cpu or cuda: ' profile
+"$py" ai/install-profile.py "$profile" && npm run setup
 ```
 
-On this workstation, `torch.cuda.is_available()` should be `False`; select **CPU** in Inference Studio. The Linux launcher selects `ai/.venv/bin/python`. For a fresh database, create its administrator without putting the password in shell history:
+The Linux launcher selects `ai/.venv/bin/python`. `cpu` uses CPU execution. `cuda` must pass a real device calculation. After a successful fresh setup, create the first administrator with the masked prompt.
 
 ```bash
 read -r -p 'Administrator email: ' ADMIN_EMAIL
@@ -207,7 +230,7 @@ npm run setup
 npm run start:local
 ```
 
-If a Python requirement file changes, rerun the three `pip install` commands for that computer's profile before startup. Existing credentials stay in the ignored `.env` and SQLite database. To change existing administrator credentials on Windows, use `npm.cmd run admin:reset` with masked prompts as described in the [administrator guide](docs/windows-publication-and-transfer.md); do not run `admin:create` again.
+If Python dependencies change, run `ai/install-profile.py` with the same profile and the clone’s Python before restarting. Keep existing secrets, database, models and storage private. Use the [update and backup steps](docs/installation.md#update-an-existing-installation).
 
 ## Manual acceptance checklist
 
@@ -238,11 +261,11 @@ See the [Phase 3 integration report](docs/reports/phase-3-ai-integration-report.
 
 ## Knowledge Base and detection links
 
-The authenticated **Knowledge Base** page lets each project configure structured fields, create and manage records, associate one general record with each class, and preview/import/export UTF-8 CSV. Supported fields include short/long text, integer, decimal, boolean, date, HTTP(S) URL, email, select and identifier. Records can be edited, duplicated, archived and restored. Permanent deletion is blocked when a class or saved detection refers to the record. CSV import validates the entire file and commits all rows together; it never overwrites an existing record. A template and filtered export are available from the page.
+With **Knowledge Base Integration** enabled, the authenticated **Knowledge Base** page lets each project configure structured fields, create and manage records, associate one general record with each class, and preview/import/export UTF-8 CSV. Supported fields include short/long text, integer, decimal, boolean, date, HTTP(S) URL, email, select and identifier. Records can be edited, duplicated, archived and restored. Permanent deletion is blocked when a class or saved detection refers to the record. CSV import validates the entire file and commits all rows together; it never overwrites an existing record. A template and filtered export are available from the page.
 
 Quick Test and saved Results show configured information in the selected detection inspector. A class association describes the **category** detected by YOLO. Plate OCR can prefill an identifier and suggest a specific record in that project. You can correct the reading, repeat the lookup or explicitly link a record. YOLO does not read text, recognize a unique physical asset, or assign a database match confidence. The result keeps the original model predictions and stores a separate Knowledge Base snapshot when saved. Editing or archiving a record does not rewrite that snapshot. Older saved results without snapshots show a current lookup until an explicit **Refresh class link** action saves one.
 
-Before pulling this update on a computer with an existing local database, stop the services and create a consistent backup. The backup script verifies SQLite integrity and saves the copy under ignored `storage/backups`. Then apply the additive migrations and regenerate Prisma Client:
+Before pulling this update on a computer with an existing local database, stop the services and create a consistent backup. The backup script verifies SQLite integrity and saves the copy under ignored `storage/backups`. The V1 visibility switch needs no migration. The following commands apply any previously pending migrations and regenerate Prisma Client.
 
 ```powershell
 # Windows PowerShell, from D:\Work\Projects\شبكات عصبونية

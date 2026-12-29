@@ -15,18 +15,16 @@ from .artifacts import checksum, model_manifest, training_history, write_json
 from .config import TrainConfig, safe_run_name
 from .datasets import load_dataset, write_training_yaml
 from .base_models import installed
+from .hardware import probe_cuda
 
 
 def _device(requested: str) -> str | int:
     import torch
 
     if requested == "cuda":
-        if not torch.cuda.is_available():
-            raise RuntimeError("CUDA was requested but PyTorch cannot use the GPU; no CPU fallback was selected")
-        probe = torch.ones((32, 32), device="cuda")
-        torch.cuda.synchronize()
-        if float((probe @ probe).sum().item()) <= 0:
-            raise RuntimeError("CUDA matrix computation failed")
+        gpu = probe_cuda(torch)
+        if not gpu["cuda_available"]:
+            raise RuntimeError(gpu["issue"])
         return 0
     return "cpu"
 

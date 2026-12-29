@@ -32,10 +32,17 @@ export async function storageUsage(directory: string) {
   return { bytes, files };
 }
 export function orphanCandidates(files: string[], referenced: Iterable<string>) { const known = new Set(referenced); return files.filter((file) => !known.has(file)); }
-export async function storageDiagnostics() {
+export async function storageAreasUsage() {
   const areas: Record<string, { bytes: number; files: number }> = Object.fromEntries(await Promise.all(storageAreas.map(async (area) => [area, await storageUsage(runtimePath(root, area))])));
+  return areas;
+}
+export async function diskCapacity() {
   let capacity: { total: number; available: number } | null = null;
   try { const disk = await statfs(root); capacity = { total: Number(disk.blocks) * Number(disk.bsize), available: Number(disk.bavail) * Number(disk.bsize) }; } catch { /* unsupported platform */ }
+  return capacity;
+}
+export async function storageDiagnostics() {
+  const [areas, capacity] = await Promise.all([storageAreasUsage(), diskCapacity()]);
   const [models, images, versions, jobs] = await Promise.all([
     db.modelRecord.findMany({ where: { artifactKey: { not: null } }, select: { artifactKey: true } }),
     db.libraryImage.findMany({ select: { storageKey: true } }),

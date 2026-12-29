@@ -1,13 +1,23 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeBaseModel, safeBaseModelAction } from "@/server/ai/safe-base-model";
+import { publicJobError } from "@/server/ai/public-job-error";
 import { safePreflight } from "@/server/ai/safe-preflight";
-import { aiEngine, EngineError, engineErrorResponse, engineErrorStatus } from "@/server/ai/client";
+import { aiEngine, submissionErrorCode, EngineError, engineErrorResponse, engineErrorStatus } from "@/server/ai/client";
 import { jobErrorMessageKey } from "@/lib/job-validation-message";
 import { translate } from "@/lib/i18n";
 
 const originalToken = process.env.AI_ENGINE_TOKEN;
 afterEach(() => { if (originalToken === undefined) delete process.env.AI_ENGINE_TOKEN; else process.env.AI_ENGINE_TOKEN = originalToken; vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 describe("AI engine failures", () => {
+  it("keeps actionable memory failures in both job views without exposing worker details", () => {
+    const code = "CUDA_OUT_OF_MEMORY";
+    expect(publicJobError(code)).toBe(code);
+    expect(submissionErrorCode(code)).toBe(code);
+    expect(publicJobError("CUDA_OUT_OF_MEMORY /private")).not.toContain("/private");
+    const key = jobErrorMessageKey(code)!;
+    expect(translate("en", key)).toContain("Low Memory");
+    expect(translate("ar", key)).toContain("ذاكرة");
+  });
   it("removes unstructured base-model error data", () => {
     const value = safeBaseModel({ state: "failed", error: "SECRET /private/path", note: "SECRET", name: "YOLO" });
     const action = safeBaseModelAction({ state: "failed", error: "SECRET", arbitrary: "SECRET" });

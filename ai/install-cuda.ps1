@@ -22,9 +22,4 @@ function Invoke-Python([string[]]$CommandArgs) {
 
 Write-Host "Installation log: $logPath"
 Write-Host 'pip uses its normal persistent cache; rerunning this script reuses completed downloads.'
-Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $PSScriptRoot 'requirements\cuda.txt'))
-Invoke-Python @('-m', 'pip', 'install', '-r', (Join-Path $PSScriptRoot 'requirements\app.txt'))
-Invoke-Python @('-m', 'pip', 'install', '-e', $PSScriptRoot, '--no-deps')
-Invoke-Python @('-m', 'pip', 'check')
-Invoke-Python @('-m', 'localvision_ai.cli', 'hardware')
-Invoke-Python @((Join-Path $PSScriptRoot 'verify-cuda.py'))
+Invoke-Python @((Join-Path $PSScriptRoot 'install-profile.py'), 'cuda')

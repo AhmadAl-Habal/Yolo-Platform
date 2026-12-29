@@ -11,6 +11,8 @@ import { preflightMessage } from "@/lib/training-preflight-copy";
 import { trainingPreflightSchema } from "@/server/ai/contracts";
 import { readFileSync } from "node:fs";
 
+const engineReady = { health: { status: "ready" }, hardware: { devices: [{ type: "cpu", name: "CPU", available: true }] } };
+
 async function fillName(element: HTMLElement) {
   const name = element.querySelector("input[required]")!;
   await act(async () => {
@@ -38,13 +40,16 @@ describe("localized training preflight", () => {
   });
   it("renders a classified engine failure in Arabic", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/base-models"
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/engine/status"
+      ? Response.json(engineReady)
+      : url === "/api/base-models"
       ? { ok: true, json: async () => ({ models: [] }) }
       : { ok: false, json: async () => ({ code: "ENGINE_TIMEOUT", error: "The AI engine did not respond in time." }) }));
     const element = document.createElement("div"); document.body.append(element); const root = createRoot(element);
     await act(async () => root.render(<LanguageProvider initialLocale="ar"><AdvancedTrainingStudio projects={[{ id: "p", name: "Owner project" }]} datasets={[{ id: "d", projectId: "p", label: "Dataset" }]} models={[]} interrupted={[]} initialDatasetVersionId="d"/></LanguageProvider>));
     await fillName(element);
     const button = startButton(element);
+    expect(button.disabled).toBe(false);
     await act(async () => button.click());
     expect(element.textContent).toContain("لم يستجب محرك الذكاء الاصطناعي في الوقت المحدد");
     expect(element.textContent).not.toContain("The AI engine did not respond in time.");
@@ -56,11 +61,12 @@ describe("localized training preflight", () => {
   });
   it("shows Arabic summaries and keeps real diagnostics visible", async () => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url === "/api/base-models" ? { models: [] } : { ready: false, errors: ["Fixture error"], warnings: ["Fixture warning"], dataset: { names: ["vehicle"], imageCounts: { train: 12, val: 3 }, annotationCounts: {}, normalizedYamlAvailable: true }, hardware: { device: "cpu", freeBytes: 100 } } })));
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => ({ ok: true, json: async () => url === "/api/engine/status" ? engineReady : url === "/api/base-models" ? { models: [] } : { ready: false, errors: ["Fixture error"], warnings: ["Fixture warning"], dataset: { names: ["vehicle"], imageCounts: { train: 12, val: 3 }, annotationCounts: {}, normalizedYamlAvailable: true }, hardware: { device: "cpu", freeBytes: 100 } } })));
     const element = document.createElement("div"); document.body.append(element); const root = createRoot(element);
     await act(async () => root.render(<LanguageProvider initialLocale="ar"><AdvancedTrainingStudio projects={[{ id: "p", name: "Owner project" }]} datasets={[{ id: "d", projectId: "p", label: "Dataset" }]} models={[]} interrupted={[]} initialDatasetVersionId="d"/></LanguageProvider>));
     await fillName(element);
     const button = startButton(element);
+    expect(button.disabled).toBe(false);
     await act(async () => button.click());
     expect(element.textContent).toContain("أخطاء الفحص المسبق"); expect(element.textContent).toContain("تحذيرات الفحص المسبق");
     expect(element.textContent).toContain("Fixture error"); expect(element.textContent).toContain("Fixture warning");

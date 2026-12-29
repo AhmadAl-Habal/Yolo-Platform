@@ -2,6 +2,10 @@
 
 **Release acceptance:** The [final QA report](reports/final-release-readiness-report.md) verified the existing trained model with real Windows CPU and CUDA inference and a focused browser walkthrough. The [owner checklist](final-acceptance-checklist.md) still requires full visual and Pop!_OS CPU acceptance. The proposed v1.0.0 release is not yet tagged or published.
 
+## Choose the demo scope
+
+V1 starts with **Knowledge Base Integration** off. For vision alone, skip the record, matching and knowledge CSV steps. OCR still works on configured models. Before demonstrating any record links, enable **Settings → Optional Features → Knowledge Base Integration** in the presentation browser. Turning it off again hides saved links without deleting them.
+
 ## Objective and architecture
 
 LocalVision AI demonstrates the lifecycle of a local object detection system: annotated data, transfer learning, evaluation, inference, and enrichment of detections from a project Knowledge Base. It is a teaching and prototype platform, not a safety compliance system. **Next.js** provides the authenticated interface, project workflows and protected API. **Prisma and SQLite** store local projects, metadata, jobs, records and result snapshots. **Python and FastAPI** run the AI service. **PyTorch and Ultralytics** load YOLO11 models, train, evaluate and infer. The Next.js and Python services share local artifact storage but the Python engine does not write application SQLite.

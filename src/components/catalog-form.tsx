@@ -1,4 +1,5 @@
 "use client";
+import { useFeature, useKnowledgeEnabled } from "@/components/optional-features";
 import { useLanguage } from "@/components/language-provider";
 import { formatCount, type MessageKey } from "@/lib/i18n";
 import { knowledgeFieldType } from "@/lib/i18n-knowledge";
@@ -13,14 +14,19 @@ type Kind = "model" | "images" | "class" | "source" | "field";
 const labels: Record<Kind, MessageKey> = { model: "catalogModel", images: "catalogImages", class: "catalogClass", source: "catalogSource", field: "catalogField" };
 const stages: Record<string, MessageKey> = { "Uploading files": "catalogUploading", Saving: "catalogSaving", "Processing files": "catalogProcessing", Complete: "catalogComplete", Failed: "catalogFailed" };
 const input = "mt-1 w-full rounded-md border bg-background p-2";
-export function CatalogForm({ projects, kind }: { projects: Project[]; kind: Kind }) {
+type UploadSource = { id: string; projectId: string; name: string };
+export function CatalogForm({ projects, kind, uploadSources = [] }: { projects: Project[]; kind: Kind; uploadSources?: UploadSource[] }) {
   const { t, locale } = useLanguage();
   const router = useRouter();
+  const knowledge = useKnowledgeEnabled();
+  const sources = useFeature("sources");
+  const [uploadProject, setUploadProject] = useState("");
   const [busy, setBusy] = useState(false), locked = useRef(false);
   const [message, setMessage] = useState(""), [stage, setStage] = useState(""), [progress, setProgress] = useState<number | null>(null);
   const [counts, setCounts] = useState<{ added: number; duplicates: number; rejected: number } | null>(null);
   const [fieldCodes, setFieldCodes] = useState<Record<string, string>>({}), [fieldMax, setFieldMax] = useState<Record<string, number>>({});
   const [fields, setFields] = useState<Record<string, string>>({});
+  if ((kind === "source" && !sources) || (kind === "field" && !knowledge)) return null;
   const model = kind === "model", images = kind === "images", field = kind === "field";
   async function submit(data: FormData) {
     if (locked.current) return;
@@ -46,8 +52,17 @@ export function CatalogForm({ projects, kind }: { projects: Project[]; kind: Kin
   }
   function fieldMessage(fieldName: string) { const code = fieldCodes[fieldName]; if (code === "LENGTH" && fieldMax[fieldName]) return `${t("catalogLengthStart")} ${formatCount(fieldMax[fieldName], locale)} ${t("catalogLengthEnd")}`; if (code === "DUPLICATE") return t("catalogDuplicate"); if (code === "TYPE_INVALID") return t("catalogTypeInvalid"); if (code === "FORMAT_INVALID") return t("catalogFormatInvalid"); if (code === "SOURCE_INVALID") return t("catalogSourceInvalid"); return t("catalogReviewField"); }
   return <form action={submit} className="max-w-xl space-y-4 rounded-xl border bg-card p-5 shadow-sm"><h2 className="font-semibold">{t(labels[kind])}</h2>
-    <label className="block text-sm font-medium">{t("uiProject")}<select name="projectId" required className={input}><option value="">{t("datasetChooseProject")}</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    {images ? <><label className="block text-sm font-medium">{t("catalogBatch")}<input name="batchName" className={input}/></label><FileDropzone name="images" label={t("labelImages")} hint={t("catalogImageHint")} accept="image/png,image/jpeg,image/webp,image/bmp" multiple maxBytes={25 * 1024 * 1024}/></> : <>
+    <label className="block text-sm font-medium">{t("uiProject")}<select name="projectId" required className={input} value={images ? uploadProject : undefined} onChange={images ? event => setUploadProject(event.target.value) : undefined}><option value="">{t("datasetChooseProject")}</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    {images ? <>
+      {sources && <label className="block text-sm font-medium">{t("uploadSource")}
+        <select key={uploadProject} className={input} name="sourceId" disabled={!uploadProject} aria-invalid={!!fields.sourceId}>
+          <option value="">{t("uploadNoSource")}</option>
+          {uploadSources.filter(source => source.projectId === uploadProject).map(source =>
+            <option key={source.id} value={source.id}>{source.name}</option>)}
+        </select>
+        {fields.sourceId && <span role="alert" className="mt-1 block text-sm text-red-600">{fieldMessage("sourceId")}</span>}
+      </label>}
+      <label className="block text-sm font-medium">{t("catalogBatch")}<input name="batchName" className={input}/></label><FileDropzone name="images" label={t("labelImages")} hint={t("catalogImageHint")} accept="image/png,image/jpeg,image/webp,image/bmp" multiple maxBytes={25 * 1024 * 1024}/></> : <>
       {model && <><label className="block text-sm font-medium">{t("catalogModelName")}<input required name="name" aria-invalid={!!fields.name} className={input}/>{fields.name && <span className="mt-1 block text-xs text-red-600">{fieldMessage("name")}</span>}</label><label className="block text-sm font-medium">{t("uiVersion")}<input required name="version" aria-invalid={!!fields.version} className={input}/>{fields.version && <span className="mt-1 block text-xs text-red-600">{fieldMessage("version")}</span>}</label><label className="block text-sm font-medium">{t("catalogFormat")}<select name="format" aria-invalid={!!fields.format} className={input}><option value="PYTORCH">PyTorch</option><option value="ONNX">ONNX</option><option value="OPENVINO">OpenVINO</option></select>{fields.format && <span className="mt-1 block text-xs text-red-600">{fieldMessage("format")}</span>}</label><FileDropzone name="artifact" label={t("catalogArtifact")} hint={t("catalogArtifactHint")} accept=".pt,.pth,.onnx,.xml,.bin" required={false}/></>}
       {kind === "class" && <><label className="block text-sm font-medium">{t("catalogClassName")}<input required name="name" aria-invalid={!!fields.name} className={input}/>{fields.name && <span className="mt-1 block text-xs text-red-600">{fieldMessage("name")}</span>}</label><p className="text-xs text-muted">{t("catalogClassHelp")}</p></>}
       {kind === "source" && <label className="block text-sm font-medium">{t("catalogSourceName")}<input required name="name" aria-invalid={!!fields.name} className={input}/>{fields.name && <span className="mt-1 block text-xs text-red-600">{fieldMessage("name")}</span>}</label>}

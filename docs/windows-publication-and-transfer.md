@@ -24,10 +24,11 @@ The wheel channels and version pairing follow [PyTorch's official previous-versi
 In GitHub Desktop, clone the private repository to any writable folder. Open PowerShell in that cloned folder. The commands below use the current directory and work even when the path contains spaces or Unicode characters.
 
 ```powershell
-Copy-Item -LiteralPath '.env.example' -Destination '.env'
-$authSecret = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-$engineToken = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-(Get-Content -LiteralPath '.env') -replace '^BETTER_AUTH_SECRET=.*$', "BETTER_AUTH_SECRET=$authSecret" -replace '^AI_ENGINE_TOKEN=.*$', "AI_ENGINE_TOKEN=$engineToken" | Set-Content -LiteralPath '.env'
+if (Test-Path -LiteralPath '.env') { throw 'Use the update instructions for an existing installation.' }
+$authSecret = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+$engineToken = node -p "require('node:crypto').randomBytes(32).toString('hex')"
+if (!$authSecret -or !$engineToken) { throw 'Check Node.js before continuing.' }
+(Get-Content -LiteralPath '.env.example') -replace '^BETTER_AUTH_SECRET=.*$', "BETTER_AUTH_SECRET=$authSecret" -replace '^AI_ENGINE_TOKEN=.*$', "AI_ENGINE_TOKEN=$engineToken" | Set-Content -LiteralPath '.env' -Encoding ascii
 Remove-Variable authSecret,engineToken
 npm.cmd ci
 py -3.11 -m venv ai\.venv
@@ -36,16 +37,10 @@ py -3.11 -m venv ai\.venv
 Choose **one** Python profile on the new virtual environment. These commands do not require activating the environment or changing PowerShell execution policy:
 
 ```powershell
-# NVIDIA workstation:
-& '.\ai\.venv\Scripts\python.exe' -m pip install -r 'ai\requirements\cuda.txt'
-
-# Intel CPU workstation instead:
-& '.\ai\.venv\Scripts\python.exe' -m pip install -r 'ai\requirements\cpu.txt'
-
-# Run after the chosen wheel command on either workstation:
-& '.\ai\.venv\Scripts\python.exe' -m pip install -r 'ai\requirements\app.txt'
-& '.\ai\.venv\Scripts\python.exe' -m pip install -e 'ai' --no-deps
-& '.\ai\.venv\Scripts\python.exe' -m pip check
+$py = '.\ai\.venv\Scripts\python.exe'
+$profileName = Read-Host 'Choose cpu or cuda'
+& $py ai/install-profile.py $profileName
+if ($LASTEXITCODE -ne 0) { throw 'Resolve the Python setup error before continuing.' }
 npm.cmd run setup
 ```
 
@@ -72,7 +67,7 @@ Public registration is disabled. `admin:create` refuses to add another user once
 Check the selected Python profile, then start the two local services:
 
 ```powershell
-& '.\ai\.venv\Scripts\python.exe' -c 'import torch; print(torch.__version__, torch.cuda.is_available())'
+& $py ai/install-profile.py $profileName --check-only
 npm.cmd run start:local
 ```
 

@@ -18,17 +18,21 @@ Perform the Windows checks in the installed local application with the trusted C
 - [ ] Try a harmless malformed or missing-split ZIP. It is rejected or recorded INVALID with a clear reason and is never offered for training. Do not use a malicious archive on the owner's live project.
 - [ ] Browse/paginate Dataset Explorer and expand an image. Zoom, pan, filter and class colors align with Ground Truth. Metadata and license are accurate. Older versions without a retained original ZIP explain that download is unavailable.
 - [ ] Rename/recolor a disposable class where dependency rules permit it. Colors persist after reload and match dataset/result overlays; trained model indices and YOLO mappings remain stable.
-- [ ] Create an image source; upload one and multiple images, including a Unicode filename. Preview/search/paginate the library. Invalid and duplicate uploads have clear feedback. Confirm any archive/delete action protects referenced images.
+- [ ] Review the [V1 optional-feature and training checks](reports/v1-owner-review.md#owner-acceptance).
+- [ ] Enable Image Sources in Settings and create an image source, then upload one and multiple images, including a Unicode filename. Preview/search/paginate the library. Invalid and duplicate uploads have clear feedback. Confirm any archive/delete action protects referenced images.
 
 ## Models, training, and evaluation
 
-- [ ] Model Registry distinguishes installed base weights, unverified imported models, validated models, and models ready for inference. An unverified checkpoint does not appear in Quick Test or Analysis Jobs. Rename a disposable model and confirm the name appears throughout the UI.
-- [ ] Inspect base-weight install, progress, retry/cancel and cache states with an already installed weight. Avoid a new download unless needed for acceptance. Portable package export/import requires a separately recorded source checksum and engine validation before use.
+- [ ] Available Architectures shows installed weights. Model Registry distinguishes unverified imported models, validated models and models ready for inference. An unverified checkpoint does not appear in Quick Test or Analysis Jobs. Rename a disposable model and confirm the name appears throughout the UI.
+- [ ] Inspect the Architecture selector and Available Architectures. Check progress and retry or cancel when a download is needed. Avoid a new download unless needed for acceptance. Portable package export/import requires a separately recorded source checksum and engine validation before use.
 - [ ] Check Balanced Training, official weights and available CUDA or CPU. Change to CPU-Compatible and back, then override the device. Confirm Start training runs preflight automatically, blocks invalid inputs and creates only one job on success. Check effective settings, cancellation, failure presentation and the dedicated resume link in job details.
 - [ ] In both languages check the recorded-epoch readouts, individual best values, gap handling and original CSV download. Confirm the absence of threshold inputs in Prediction and Quick Test and review OCR selections after reloading a QA model.
 - [ ] Evaluation shows the 50-epoch Construction PPE model and actual training duration. Validation and held-out test KPI cards remain separate; per-class results, confusion matrix, PR curve and training history load. Missing values say unavailable. Compare only compatible models/dataset splits.
 
 ## Inference, Results, and Knowledge Base
+
+- [ ] With **Settings → Optional Features → Knowledge Base Integration** off, check desktop and mobile navigation, a project and a direct `/knowledge-base` bookmark. The bookmark should offer Settings. Inspect a saved plate, retry OCR and verify the reading without any record controls or owner details.
+- [ ] Enable the switch, reload, and check that the configured fields and reviewed records reappear. Run the following matching and export checks with it enabled. Disable it again in a second tab and verify that the current inspector, including in Arabic and dark mode, keeps the crop and OCR while removing all record details.
 
 - [ ] Run Quick Test using the trusted model and one real image. Original image and interactive colored boxes show class/confidence/coordinates. Selection, filter, zoom, pan, fullscreen, and Knowledge Base inspector work. Save once, reopen from Results, and confirm unsaved temporary data is eligible for cleanup without deleting saved results.
 - [ ] Run a two-image Analysis Job with CPU or CUDA as appropriate. Progress reaches a terminal state; the saved result has the actual 2 images, detections and durations. Cancel a disposable queued/running job and verify its terminal state. Failed jobs stay in Analysis Jobs and do not inflate the saved Results list.

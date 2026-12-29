@@ -1,3 +1,4 @@
+import { readyModelProjects } from "@/server/models/quick-test";
 import { jobDisplayName } from "@/server/jobs/display-name";
 import { AdvancedTrainingStudio } from "@/components/advanced-training-studio";
 import { db } from "@/server/db/client";
@@ -12,6 +13,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     db.job.findMany({ where: { type: "TRAINING", state: "INTERRUPTED" }, select: { id: true, projectId: true, name: true, configurationJson: true } }),
     jobHistory("TRAINING"),
   ]);
+  const ready = await readyModelProjects([...sourceModels.map(model=>model.id), ...jobs.flatMap(item=>item.resultModelId ? [item.resultModelId]:[])]);
   const interrupted = prior.flatMap((job) => { try { const config = JSON.parse(job.configurationJson); return typeof config.datasetVersionId === "string" && typeof config.architecture === "string" && typeof config.epochs === "number" && typeof config.device === "string" ? [{ id: job.id, projectId: job.projectId, name: job.name, architecture: config.architecture, epochs: config.epochs, datasetVersionId: config.datasetVersionId, device: config.device, settings: config }] : []; } catch { return []; } });
   const query = await searchParams;
   const original = query.duplicate && typeof query.duplicate === "string"
@@ -25,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   }
   const initialProjectId = projects.some((item) => item.id === query.projectId) ? query.projectId : undefined;
   const initialDatasetVersionId = versions.some((item) => item.id === query.datasetVersionId && item.dataset.projectId === initialProjectId) ? query.datasetVersionId : undefined;
-  return <div className="space-y-6"><PageHeader section="Training Studio" title="Training Jobs" sectionKey="training" titleKey="trainingJobs" descriptionKey="trainingJobsDesc" description="Install official base models, configure reproducible experiments, and monitor real runs."/>
+  return <div className="space-y-6"><PageHeader section="Training Studio" title="Training Jobs" sectionKey="training" titleKey="trainingJobs" descriptionKey="trainingJobsDesc" description="Choose an architecture, configure training and monitor your experiments."/>
     <AdvancedTrainingStudio key={JSON.stringify(query)} fromModelId={query.fromModelId} resumeId={query.resume} duplicateId={query.duplicate} copy={copy} projects={projects} datasets={versions.map((item) => ({ id: item.id, projectId: item.dataset.projectId, label: `${item.dataset.name} v${item.version}` }))} initialProjectId={initialProjectId} initialDatasetVersionId={initialDatasetVersionId}
-      models={sourceModels.map((model) => { let origin = "CUSTOM"; try { const note = JSON.parse(model.notes ?? "{}"); origin = note.origin === "portable-package" ? "IMPORTED" : note.origin === "dashboard-training" || note.origin === "phase2" ? "LOCAL" : "CUSTOM"; } catch { /* Older record */ } return { ...model, origin }; })} interrupted={interrupted}/><JobHistory title="Training" items={jobs}/></div>;
+      models={sourceModels.map((model) => { let origin = "CUSTOM"; try { const note = JSON.parse(model.notes ?? "{}"); origin = note.origin === "portable-package" ? "IMPORTED" : note.origin === "dashboard-training" || note.origin === "phase2" ? "LOCAL" : "CUSTOM"; } catch { /* Older record */ } return { ...model, origin, ready: ready.has(model.id) }; })} interrupted={interrupted}/><hr className="section-divider"/><JobHistory title="Training" items={jobs.map(job=>({...job,quickModelId:job.resultModelId && ready.get(job.resultModelId)===job.projectId ? job.resultModelId : undefined}))}/></div>;
 }

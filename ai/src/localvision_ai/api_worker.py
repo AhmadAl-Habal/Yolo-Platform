@@ -12,6 +12,7 @@ from .api import RUNS, STORAGE, area_path, job_dir, now, read_job, trusted_model
 from .config import TrainConfig
 from .evaluation import evaluate
 from .inference import infer
+from .hardware import cuda_oom
 from .training import train, resume
 
 
@@ -75,7 +76,7 @@ def run(job_id: str) -> None:
         status = read_job(job_id)
         if status["state"] != "cancelled":
             status.update(state="interrupted" if isinstance(error, KeyboardInterrupt) else "failed",
-                          error=str(error), finishedAt=now())
+                          error="CUDA_OUT_OF_MEMORY" if cuda_oom(error) else str(error), finishedAt=now())
             write_job(job_id, status)
         raise
 

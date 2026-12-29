@@ -1,10 +1,120 @@
 @import "tailwindcss" source(none);
 @source "../";
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
-:root { --background: #f8fafc; --foreground: #172033; --card: #ffffff; --muted: #64748b; --border: #e2e8f0; --accent: #2563eb; }
-[data-theme="dark"] { --background: #0f172a; --foreground: #e2e8f0; --card: #172033; --muted: #94a3b8; --border: #334155; --accent: #60a5fa; }
+:root { --background: #f8fafc; --foreground: #172033; --card: #ffffff; --muted: #52647b; --border: #e2e8f0; --accent: #2563eb; }
+[data-theme="dark"] { color-scheme: dark; --background: #0f172a; --foreground: #e2e8f0; --card: #172033; --muted: #a8b8ce; --border: #334155; --accent: #60a5fa; }
 @theme inline { --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card); --color-muted: var(--muted); --color-border: var(--border); --color-accent: var(--accent); --font-sans: ui-sans-serif, system-ui, sans-serif; }
-* { border-color: var(--border); }
 body { background: var(--background); color: var(--foreground); }
 button, a { -webkit-tap-highlight-color: transparent; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@layer base {
+  * { border-color: var(--border); }
+  html { scroll-padding-block-start: 5rem; }
+  main, section, article, fieldset, label, header, form { min-inline-size: 0; }
+  main, dialog, [role="tooltip"] { overflow-wrap: anywhere; }
+  :is(h1,h2,h3) { text-wrap: pretty; }
+  :is(input, select, textarea) { max-inline-size: 100%; accent-color: var(--accent); }
+  :is(button, summary, select, input[type="checkbox"]):not(:disabled) { cursor: pointer; }
+  :is(input, select, textarea):disabled { opacity: .72; cursor: not-allowed; }
+  :is(input[type="checkbox"],input[type="radio"]) { width: 1rem; height: 1rem; flex-shrink: 0; }
+  :is(progress, meter) { accent-color: var(--accent); }
+  [aria-invalid="true"] { border-color: #e35353; }
+  :is(th, td) { font-variant-numeric: tabular-nums; }
+  :is(pre,code) { unicode-bidi: isolate; }
+  :lang(ar):is(h1,h2,h3,p,span,button) { letter-spacing: normal; }
+  summary { list-style-position: inside; }
+  dialog::backdrop { background: rgb(2 6 23 / .68); }
+}
+@media (pointer: coarse) {
+  :is(button, summary, select, nav a) { min-block-size: 2.5rem; }
+  button[role="switch"] { min-block-size: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0s !important; }
+}
+
+/* Controls inherit logical spacing in both directions. Long option text stays
+   within its own track, including beside the native date picker. */
+@layer components {
+  .filter-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .75rem;
+    min-inline-size: 0;
+  }
+  .filter-toolbar > :is(input,select) {
+    flex: 1 1 10.5rem;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  .filter-toolbar > input[type="search"] { flex-grow: 2; flex-basis: 14rem; }
+  .filter-toolbar > label:has(input[type="checkbox"]) {
+    display: inline-flex;
+    gap: .5rem;
+    align-items: center;
+    min-block-size: 2.5rem;
+    cursor: pointer;
+  }
+  .results-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: end;
+    row-gap: .875rem;
+  }
+  .results-filters > :is(input,select,label) { inline-size: 100%; }
+  .date-field {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .375rem;
+    font-size: .8125rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .date-field > input { width: 100%; min-width: 0; color: var(--foreground); font-weight: 400; }
+  @container (min-width: 22rem) {
+    .results-filters { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  }
+  @container (min-width: 46rem) {
+    .results-filters { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  }
+  .section-divider {
+    inline-size: 100%;
+    border: 0;
+    border-block-start: 1px solid color-mix(in srgb, var(--border), var(--muted) 22%);
+    margin-block: clamp(1rem, 1.5vw, 1.5rem);
+  }
+  [data-navigation-card], .navigation-link {
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  [data-navigation-card] :is(details,pre,form,[role="log"],dialog) { cursor: auto; }
+  [data-navigation-card] :is(input,textarea) { cursor: text; }
+  [data-navigation-card] :is(input[type=checkbox],input[type=radio],summary) { cursor: pointer; }
+  [data-navigation-card]:has([data-card-primary]:focus-visible),
+  .navigation-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  @media (hover: hover) {
+    [data-navigation-card]:hover, .navigation-link:hover {
+      border-color: var(--accent);
+      box-shadow: 0 3px 10px rgb(15 23 42 / .08);
+    }
+  }
+}
+.filter-toolbar :is(input[type="date"], input[type="search"], select) {
+  min-block-size: 2.5rem;
+  min-inline-size: 0;
+  padding-block: .5rem;
+  padding-inline: .75rem;
+}
+[data-navigation-card] button:disabled { pointer-events: auto; cursor: not-allowed; }
+@layer base {
+  :is(form,fieldset) label:not(.inline-flex) > :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) {
+    margin-block-start: .375rem;
+  }
+  :is(input[type=text],input[type=number],input[type=email],input[type=password],select) {
+    min-block-size: 2.375rem;
+    padding-inline: .625rem;
+  }
+  :is(label,button,a) > :is(input[type=checkbox],input[type=radio]):first-child { margin-inline-end: .25rem; }
+}

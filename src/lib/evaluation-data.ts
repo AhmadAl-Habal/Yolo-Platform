@@ -6,6 +6,7 @@ export type HistoryPoint = { epoch: number; trainBox: number | null; trainClass:
 export type SplitEvaluation = { scores: Scores; perClass: ClassScore[]; history: HistoryPoint[]; durationSeconds: number | null };
 export type Plot = { title: string; url: string; kind?: "training" | "confusion" | "precisionRecall"; split?: "test" | "val" | "training" };
 export type EvaluationModel = {
+  quickProjectId?: string;
   id: string; name: string; storedName: string; version: string; projectName: string; datasetName: string; datasetVersionId: string | null;
   architecture: string | null; status: string; modelCreatedAt: string; trainingStartedAt: string | null;
   epochsCompleted: number | null; configuredEpochs: number | null; durationSeconds: number | null;

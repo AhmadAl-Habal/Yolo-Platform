@@ -27,11 +27,11 @@ export function resolveYoloSplitPaths(config: Record<string, unknown>, fileNames
       if (split !== "test") issues.push({ level: "error", code: "MISSING_SPLIT_CONFIG", path: split, message: `data.yaml must define the ${split} image split.` });
       continue;
     }
-    if (typeof value !== "string" || !value.trim() || value.includes("\\") || value.includes(":") || value.startsWith("/")) {
+    if (typeof value !== "string" || !value.trim() || value.includes(":") || value.startsWith("/")) {
       issues.push({ level: "error", code: "UNSAFE_CONFIG_PATH", path: split, message: `The ${split} split must use a relative image directory inside this dataset.` });
       continue;
     }
-    let relative = value.trim().replace(/\/+$/, "");
+    let relative = value.trim().replaceAll("\\", "/").replace(/\/+$/, "");
     if (relative.startsWith("../")) relative = relative.slice(3);
     else if (relative.startsWith("./")) relative = relative.slice(2);
     const parts = relative.split("/");
@@ -50,23 +50,93 @@ export function resolveYoloSplitPaths(config: Record<string, unknown>, fileNames
   return { issues, normalized };
 }
 
+export class DatasetArchiveError extends Error {
+  constructor(public readonly issue: ValidationIssue) { super(issue.message); }
+}
+function rejectArchive(code: string, message: string): never {
+  throw new DatasetArchiveError({ level: "error", code, message });
+}
+
+type ArchiveFile = { entryName: string; getData: () => Buffer };
+
+/** Validate the original paths before stripping a common folder. Extraction uses this exact list. */
+export function openYoloZip(buffer: Buffer) {
+  if (buffer.length > maxArchiveBytes) rejectArchive("ARCHIVE_TOO_LARGE", "Archive exceeds the 512 MiB upload limit.");
+  let entries: AdmZip.IZipEntry[];
+  try {
+    entries = new AdmZip(buffer).getEntries();
+  } catch {
+    if (buffer.subarray(0, 2).toString() === "PK" && !buffer.subarray(-65557).includes(Buffer.from([80, 75, 5, 6]))) {
+      rejectArchive("ARCHIVE_INCOMPLETE", "Missing ZIP end record. Finish the download or copy, verify the ZIP and retry.");
+    }
+    rejectArchive("INVALID_ARCHIVE", "Invalid ZIP directory. Check archive integrity and duplicate names. Use a single ZIP file.");
+  }
+
+  const files: ArchiveFile[] = [];
+  let total = 0, count = 0;
+  for (const entry of entries) {
+    if (!Buffer.from(entry.entryName, "utf8").equals(entry.rawEntryName)) rejectArchive("ARCHIVE_ENCODING", "Export ZIP filenames as UTF-8.");
+    const name = entry.entryName.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "").replace(/\/$/, "");
+    if (!name && entry.isDirectory && entry.entryName === "./") continue;
+    if (!safeEntry(name) || (entry.attr >>> 16 & 0xf000) === 0xa000) rejectArchive("UNSAFE_PATH", "Unsafe path or symbolic link in ZIP.");
+    if (entry.isDirectory) continue;
+    if (++count > maxFiles) rejectArchive("TOO_MANY_FILES", "Archive contains too many files.");
+    const { size, flags, method, compressedSize } = entry.header;
+    if ((flags & 1) || ![0, 8].includes(method)) rejectArchive("ARCHIVE_METHOD", "Use an unencrypted Store or Deflate ZIP.");
+    if (!Number.isSafeInteger(size) || size < 0 || size > maxEntryBytes || (total += size) > maxExpandedBytes) {
+      rejectArchive("EXPANDED_TOO_LARGE", "Archive contents exceed the safe extraction size limit.");
+    }
+    if (method === 0 && compressedSize !== size) rejectArchive("ARCHIVE_DAMAGED", "ZIP entry size mismatch.");
+    if (/(^|\/)(__MACOSX\/|\.DS_Store$|\._[^/]+$)/.test(name)) continue;
+    files.push({ entryName: name, getData() {
+      try {
+        const data = entry.getData();
+        if (data.length === size) return data;
+      } catch { /* invalid stream or CRC */ }
+      return rejectArchive("ARCHIVE_DAMAGED", "ZIP entry failed its size or integrity check. Verify the source archive.");
+    } });
+  }
+
+  const configs = files.filter(file => /(^|\/)data\.ya?ml$/i.test(file.entryName));
+  if (configs.length > 1) rejectArchive("MULTIPLE_CONFIGS", "Multiple data.yaml files found. Import one dataset per ZIP.");
+  const yamlName = configs[0]?.entryName ?? "";
+  const prefix = yamlName.slice(0, yamlName.lastIndexOf("/") + 1);
+  const strip = prefix && files.every(file => file.entryName.startsWith(prefix)) ? prefix.length : 0;
+  const seen = new Set<string>();
+  const directories = new Map<string, string>();
+  const collision = () => rejectArchive("DUPLICATE_PATH", "ZIP contains duplicate, conflicting or reserved paths.");
+  for (const file of files) {
+    file.entryName = file.entryName.slice(strip).replace(/^data\.ya?ml$/i, "data.yaml")
+      .replace(/^(labels\/(?:train|valid|val|test)\/|(?:train|valid|val|test)\/labels\/)(.+)\.txt$/i, "$1$2.txt");
+    const parts = file.entryName.split("/");
+    const key = file.entryName.normalize("NFC").toLowerCase();
+    if (seen.has(key) || directories.has(key) || /^(original-archive\.zip|training\.yaml)(\/|$)/.test(key)) collision();
+    for (let i = 1; i < parts.length; ++i) {
+      const parent = parts.slice(0, i).join("/");
+      const id = parent.normalize("NFC").toLowerCase();
+      if (seen.has(id) || (directories.has(id) && directories.get(id) !== parent)) collision();
+      directories.set(id, parent);
+    }
+    seen.add(key);
+  }
+  return { files, validation: validateEntries(files) };
+}
+
 export function validateYoloZip(buffer: Buffer) {
+  try { return openYoloZip(buffer).validation; }
+  catch (error) {
+    if (!(error instanceof DatasetArchiveError)) throw error;
+    return { issues: [error.issue], names: [], summary: emptySummary(), normalizedSplits: {} };
+  }
+}
+
+function validateEntries(entries: ArchiveFile[]) {
   const issues: ValidationIssue[] = [];
-  if (buffer.byteLength > maxArchiveBytes) return { issues: [{ level: "error" as const, code: "ARCHIVE_TOO_LARGE", message: "Archive exceeds the 512 MB upload limit." }], names: [], summary: emptySummary(), normalizedSplits: {} };
-  let zip: AdmZip;
-  try { zip = new AdmZip(buffer); } catch { return { issues: [{ level: "error" as const, code: "INVALID_ARCHIVE", message: "The upload is not a readable ZIP archive." }], names: [], summary: emptySummary(), normalizedSplits: {} }; }
-  let entries: ReturnType<AdmZip["getEntries"]>;
-  try { entries = zip.getEntries().filter((entry) => !entry.isDirectory); }
-  catch { return { issues: [{ level: "error" as const, code: "INVALID_ARCHIVE", message: "The upload is not a readable ZIP archive." }], names: [], summary: emptySummary(), normalizedSplits: {} }; }
-  if (entries.length > maxFiles) issues.push({ level: "error", code: "TOO_MANY_FILES", message: "Archive contains too many files." });
-  for (const entry of entries) if (!safeEntry(entry.entryName)) issues.push({ level: "error", code: "UNSAFE_PATH", path: entry.entryName, message: "Archive entry has an unsafe path." });
-  if (new Set(entries.map((entry) => entry.entryName.toLowerCase())).size !== entries.length) issues.push({ level: "error", code: "DUPLICATE_PATH", message: "Archive contains duplicate or case-colliding filenames." });
-  if (entries.some((entry) => !Number.isSafeInteger(entry.header.size) || entry.header.size < 0 || entry.header.size > maxEntryBytes) || entries.reduce((sum, entry) => sum + entry.header.size, 0) > maxExpandedBytes) issues.push({ level: "error", code: "EXPANDED_TOO_LARGE", message: "Archive contents exceed the safe extraction size limit." });
-  if (issues.length) return { issues, names: [], summary: emptySummary(), normalizedSplits: {} };
   const yamlEntry = entries.find((entry) => /(^|\/)data\.ya?ml$/i.test(entry.entryName));
   if (!yamlEntry) return { issues: [...issues, { level: "error" as const, code: "MISSING_DATA_YAML", message: "data.yaml was not found." }], names: [], summary: emptySummary(), normalizedSplits: {} };
   let config: Record<string, unknown> = {};
-  try { const parsed = parse(yamlEntry.getData().toString("utf8")); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Not a mapping"); config = parsed as Record<string, unknown>; } catch { issues.push({ level: "error", code: "INVALID_DATA_YAML", path: yamlEntry.entryName, message: "data.yaml is not a valid YAML mapping." }); }
+  const yamlBytes = yamlEntry.getData();
+  try { const parsed = parse(yamlBytes.toString("utf8")); if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("Not a mapping"); config = parsed as Record<string, unknown>; } catch { issues.push({ level: "error", code: "INVALID_DATA_YAML", path: yamlEntry.entryName, message: "data.yaml is not a valid YAML mapping." }); }
   const splits = resolveYoloSplitPaths(config, entries.map((entry) => entry.entryName), yamlEntry.entryName);
   issues.push(...splits.issues);
   const names = namesFrom(config.names);
@@ -77,7 +147,8 @@ export function validateYoloZip(buffer: Buffer) {
   const summary = emptySummary();
   for (const image of images) {
     const key = image.entryName.replace(/\.[^.]+$/, ""); const split = splitFor(image.entryName); summary.splitCounts[split] = (summary.splitCounts[split] ?? 0) + 1;
-    try { imageSize(image.getData()); } catch { issues.push({ level: "error", code: "CORRUPTED_IMAGE", path: image.entryName, message: "Image data could not be read." }); continue; }
+    const bytes = image.getData();
+    try { imageSize(bytes); } catch { issues.push({ level: "error", code: "CORRUPTED_IMAGE", path: image.entryName, message: "Image data could not be read." }); continue; }
     const label = labels.get(key); const boxes: YoloSummary["previews"][number]["boxes"] = [];
     if (!label) { issues.push({ level: "warning", code: "MISSING_LABEL", path: image.entryName, message: "Image has no label file and is treated as a negative example." }); summary.negativeImages++; } else {
       const lines = label.getData().toString("utf8").split(/\r?\n/).filter(Boolean); if (!lines.length) summary.negativeImages++;

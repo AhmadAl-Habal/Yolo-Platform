@@ -42,4 +42,36 @@ describe("interactive viewer", () => {
     expect(container.textContent).toContain("vehicle");
     expect(container.querySelector("svg[aria-label] rect")?.getAttribute("x")).toBe("100");
   });
+
+  it.each([360, 390, 768, 1024, 1440])("keeps original box coordinates and navigates in expanded view at %i px", async (width) => {
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(private update: (entries: {contentRect: {width: number; height: number}}[]) => void) {}
+      observe() { this.update([{ contentRect: { width, height: 480 } }]); }
+      disconnect() {}
+    });
+    const images = ["a", "b"].map((name, index) => ({ id: name, name: name + ".jpg", src: "/fixture.jpg", width: 800, height: 400,
+      boxes: [{ id: index + ":1", classIndex: 0, className: "car", color: "#2563eb", xyxy: [100, 100, 500, 300] as [number, number, number, number], confidence: 0 }] }));
+    const rtl = width === 390 || width === 1024;
+    const Provider = LanguageProvider as React.ComponentType<{ initialLocale: "ar" | "en"; children?: React.ReactNode }>;
+    await act(async () => root.render(React.createElement(Provider, { initialLocale: rtl ? "ar" : "en" },
+      React.createElement(VisionStudio, { images, mode: "prediction" }))));
+    const canvas = container.querySelector<HTMLElement>(".touch-none")!;
+    expect(canvas.dir).toBe("ltr");
+    const layer = canvas.querySelector("img")!.parentElement!;
+    const before = layer.style.transform;
+    act(() => { canvas.dispatchEvent(new WheelEvent("wheel", { cancelable: true, deltaY: -120, clientX: width/2, clientY: 160 })); });
+    expect(layer.style.transform).not.toBe(before);
+    expect(layer.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 800 400");
+    expect(layer.querySelector("rect")?.getAttribute("x")).toBe("100");
+    expect(layer.querySelector("rect")?.getAttribute("width")).toBe("400");
+    const expand = container.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')!;
+    expand.focus();
+    act(() => expand.click());
+    expect(document.activeElement).toBe(container.querySelector('[role="dialog"] [tabindex="0"]'));
+    act(() => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", {key: rtl ? "ArrowLeft" : "ArrowRight", bubbles: true})); });
+    expect(canvas.querySelector("img")?.alt).toBe("b.jpg");
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape"})); });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(expand);
+  });
 });

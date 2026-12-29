@@ -1,4 +1,6 @@
 "use client";
+import { YoloExport } from "./yolo-export";
+import { knowledgeEnabled, useKnowledgeEnabled } from "@/components/optional-features";
 import { KnowledgeLink, scopedHref, useProjectScope } from "./project-context";
 import { useRef, useState } from "react";
 import Link from "next/link";
@@ -56,7 +58,7 @@ function RecordCard({ record, knowledge, title }: { record: KnowledgeDisplay; kn
 
 function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge, observation, link, suggestion, temporary, staged,
   saving, saveError, onBusy, onLink, onSave, onObservation }: {
-  jobId: string; imageId: string; detectionIndex: number; detections: Detection[]; knowledge: KnowledgeView;
+  jobId: string; imageId: string; detectionIndex: number; detections: Detection[]; knowledge: KnowledgeView | null;
   observation?: Observation; link?: KnowledgeDisplay; suggestion?: KnowledgeDisplay; temporary: boolean; staged: boolean;
   saving?: boolean; saveError?: string; onBusy: (busy: boolean) => void; onSave?: () => void;
   onLink: (result: KnowledgeDisplay, change: ManualLink) => void;
@@ -125,6 +127,7 @@ function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge
     });
   }
   function getChoices() {
+    if (!knowledge) return;
     return run("choices", async () => {
       setChoice(""); setRecords(null);
       const result = await requestJson("/api/projects/" + encodeURIComponent(knowledge.projectId) + "/knowledge?choices=active");
@@ -134,22 +137,23 @@ function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge
   }
   const lookupText = !candidate ? (link?.recordId ? t("reviewChange") : link?.status === "archived-or-unavailable" ? t("reviewInactive") : t("reviewReady")) : candidate.status === "ambiguous" ? t("reviewAmbiguous") :
     candidate.status === "archived-or-unavailable" ? t("reviewInactive") : candidate.recordId ? t("reviewExact") :
-    <>{t("reviewMissing")} <bdi>{knowledge.projectName ?? t("project")}</bdi> · <bdi>{candidate.identifierEntered}</bdi></>;
-  return <section aria-label={tr("Knowledge for selected detection")} className="min-w-0 space-y-3">
+    <>{t("reviewMissing")} <bdi>{knowledge?.projectName ?? t("project")}</bdi> · <bdi>{candidate.identifierEntered}</bdi></>;
+  return <section aria-label={knowledge ? tr("Knowledge for selected detection") : tr("OCR status")} className="min-w-0 space-y-3">
     {observation && reading && <>
-      <section className={panel}>
+      <section aria-busy={pending === "ocr"} className={panel}>
         <h4 className="font-semibold">{t("ocrTitle")}</h4>
         <p className="text-xs text-muted">{observation.lastOcrRetry && <>{tr("Latest retry")} · </>}{viewerStatus(locale,reading.status)}</p>
-        <bdi className="block font-mono text-xl font-bold tracking-wide">{reading.text || tr("No text")}</bdi>
-        <p className="text-xs">{t("reviewOcrScore")} · <bdi>{score(reading.confidence)}</bdi></p>
-        {reading.status === "unavailable" && <p>{t("reviewUnavailable")}</p>}
-        {conflict && <p className="text-amber-800 dark:text-amber-200">{t("reviewCross")}</p>}
+        <bdi dir="auto" className="block rounded-md bg-background px-2 py-1 font-mono text-lg font-bold tracking-wide" aria-live="polite">{reading.text || tr("No text")}</bdi>
+        <p className="flex flex-wrap justify-between gap-1 text-sm">{t("reviewOcrScore")} <bdi className="font-semibold tabular-nums">{score(reading.confidence)}</bdi></p>
+        {reading.engine && <p className="text-xs">{tr("OCR engine")} · <bdi>{reading.engine}</bdi></p>}
+        {reading.status === "unavailable" && <p>{t(knowledge ? "reviewUnavailable" : "visionOnlyOcrUnavailable")}</p>}
+        {conflict && <p className="text-amber-800 dark:text-amber-200">{t(knowledge ? "reviewCross" : "visionOnlyOcrConflict")}</p>}
         <Button type="button" variant="outline" disabled={busy} onClick={() => run("ocr", async () => {
           const { result } = await requestJson("/api/identifier-ocr",target);
           if (!result) throw new Error();
           onObservation({ ...observation, lastOcrRetry: result });
           setIdentifier(result.text || ""); setCandidate(undefined);
-          if (result.status === "recognized" && result.text?.trim()) await lookup(result.text);
+          if (knowledge && knowledgeEnabled() && result.status === "recognized" && result.text?.trim()) await lookup(result.text);
         })}>{tr("Retry OCR")}</Button>
         {(pending === "ocr" || feedback?.action === "ocr") && notice("ocr")}
         <details className="text-xs text-muted"><summary className="cursor-pointer">{tr("Technical details")}</summary>
@@ -158,7 +162,7 @@ function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge
           {cross && <p>{t("reviewCrossCheck")} · <bdi>{cross.engine} {cross.text || viewerStatus(locale, cross.status)} {score(cross.confidence)}</bdi></p>}
         </details>
       </section>
-      <section className={panel}>
+      {knowledge && <section className={panel}>
         <h4 className="font-semibold">{t("reviewVehicle")}</h4>
         <p>{observation.manualAssociation ? t("reviewManual") : viewerStatus(locale,observation.association.status)} · <bdi>{associated?.vehicleIndex == null ? tr("No vehicle selected") : vehicleLabel(associated.vehicleIndex)}</bdi></p>
         {!observation.manualAssociation && observation.association.status !== "associated" && <p className="text-xs text-muted">{t("reviewAssociation")}</p>}
@@ -176,14 +180,14 @@ function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge
           })}>{tr("Save association")}</Button>
           {notice("association")}
         </details>
-      </section>
+      </section>}
     </>}
-    <section className={panel}>
+    {knowledge && <section className={panel}>
       <h4 className="font-semibold">{t("reviewLookup")}</h4>
       <KnowledgeLink projectId={knowledge.projectId} name={knowledge.projectName}/>
       {link?.recordId && <p className="text-xs font-medium">{link.method === "class" ? tr("General class association") : link.method === "automatic-ocr" ? t("reviewConsensus") : t(staged ? "reviewPending" : "reviewSnap")} · <bdi>{link.recordName}</bdi></p>}
       <label className="block text-xs">{t("reviewIdentifier")}
-        <input dir="auto" value={identifier} disabled={busy} className={inputClass} onChange={e => { setIdentifier(e.target.value); setCandidate(undefined); setFeedback(null); }}/>
+        <input dir="auto" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={identifier} disabled={busy} className={inputClass} onChange={e => { setIdentifier(e.target.value); setCandidate(undefined); setFeedback(null); }}/>
       </label>
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="outline" disabled={busy} onClick={() => run("lookup",() => lookup(identifier))}>{tr("Match identifier")}</Button>
@@ -213,7 +217,7 @@ function DetectionReview({ jobId, imageId, detectionIndex, detections, knowledge
       {(pending === "manage" || feedback?.action === "manage") && notice("manage")}
       {temporary && onSave && <div className="space-y-2 border-t pt-2"><p className="text-xs">{t(staged ? "reviewPending" : "reviewSaveHelp")}</p>
         <Button type="button" disabled={busy} onClick={onSave}>{t(saving ? "reviewSavingResult" : "uiSaveToResults")}</Button>{saveError && <p role="alert" className="text-sm text-red-600">{saveError}</p>}</div>}
-    </section>
+    </section>}
   </section>;
 }
 
@@ -227,10 +231,11 @@ async function requestJson(url: string, data?: object) {
   return body;
 }
 
-export function ResultViewer({ jobId, predictions, knowledge, imageInfo, classColors, temporary = false, onLinkChange, onSave, saving, saveError, onBusy }: { jobId: string; predictions: Predictions; knowledge: KnowledgeView | null; imageInfo: ImageInfo; classColors: Record<string, string>; temporary?: boolean; onSave?: () => void; saving?: boolean; saveError?: string; onBusy?: (busy: boolean) => void; onLinkChange?: (change: ManualLink) => void }) {
+export function ResultViewer({ jobId, predictions, knowledge: context, imageInfo, classColors, temporary = false, onLinkChange, onSave, saving, saveError, onBusy }: { jobId: string; predictions: Predictions; knowledge: KnowledgeView | null; imageInfo: ImageInfo; classColors: Record<string, string>; temporary?: boolean; onSave?: () => void; saving?: boolean; saveError?: string; onBusy?: (busy: boolean) => void; onLinkChange?: (change: ManualLink) => void }) {
   const { locale, t } = useLanguage(); const tr = (key: ViewerText) => viewerText(locale, key);
-  const [links, setLinks] = useState<Record<string, KnowledgeDisplay>>(knowledge?.links ?? {});
-  useProjectScope(onSave ? undefined : knowledge?.projectId);
+  const knowledge = useKnowledgeEnabled() ? context : null;
+  const [links, setLinks] = useState<Record<string, KnowledgeDisplay>>(context?.links ?? {});
+  useProjectScope(onSave ? undefined : context?.projectId);
   const [updates, setUpdates] = useState<Record<string, Observation>>({});
   const [staged, setStaged] = useState<Record<string, boolean>>({});
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -243,17 +248,19 @@ export function ResultViewer({ jobId, predictions, knowledge, imageInfo, classCo
   const images: VisionImage[] = predictions.images.map((item, index) => ({ id: item.imageId ?? `image-${index}`, name: item.imageId && imageInfo[item.imageId]?.fileName || `${tr("Image")} ${formatCount(index + 1, locale)}`, src: item.imageId ? `/api/images/${item.imageId}` : "", width: item.width, height: item.height, source: item.imageId ? imageInfo[item.imageId]?.source : undefined, durationMs: item.processingMilliseconds, annotatedSrc: item.annotatedKey ? `/api/jobs/${jobId}/annotated/${item.annotatedKey.split("/").at(-1)}` : null, boxes: item.detections.flatMap((detection, position) => detection.boxPixelsXYXY.length === 4 && detection.boxPixelsXYXY.every(Number.isFinite) ? [{ id: `${index}:${position + 1}`, classIndex: detection.classIndex, className: detection.className, confidence: detection.confidence, color: classColors[detection.className] ?? "#2563eb", xyxy: detection.boxPixelsXYXY as [number, number, number, number] }] : []) }));
   const imageCount = predictions.imageCount ?? images.length;
   const detectionCount = predictions.detectionCount ?? distribution.reduce((sum, item) => sum + item[1], 0);
-  const csv = csvRows([["imageId", "classIndex", "className", "confidence", "x1", "y1", "x2", "y2"], ...predictions.images.flatMap((item) => item.detections.map((detection) => [item.imageId ?? "", detection.classIndex, detection.className, detection.confidence, ...detection.boxPixelsXYXY]))]);
-  const knowledgeCsv = csvRows([["imageId", "detectionIndex", "className", "matchStatus", "matchMethod", "recordName", "linkedAt", "metadata"], ...predictions.images.flatMap((item, imageIndex) => item.detections.map((detection, position) => { const link = links[`${imageIndex}:${position + 1}`]; return [item.imageId ?? "", position + 1, detection.className, link?.status ?? "not-configured", link?.method ?? "", link?.recordName ?? "", link?.linkedAt ?? "", JSON.stringify(link?.values ?? {})]; }))]);
-  return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]"><section className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{formatCount(imageCount, locale)} {tr(imageCount === 1 ? "image" : "images")} · {formatCount(detectionCount, locale)} {tr(detectionCount === 1 ? "detection" : "detections")} <InfoTooltip term="detection"/></p><p className="mt-1 text-sm text-muted">{predictions.device ?? tr("Device unavailable")} · {predictions.durationSeconds != null ? `${predictions.durationSeconds.toFixed(2)} ${tr("seconds")}` : tr("Duration unavailable")} {tr("total processing time")}</p><p className="mt-1 text-xs text-muted">{tr("Counts sum detections across images; they do not represent unique physical objects.")}</p>{knowledge && <div className="mt-2 flex flex-wrap gap-2 text-sm"><KnowledgeLink projectId={knowledge.projectId} name={knowledge.projectName}/>{onSave && <bdi>{knowledge.modelName}</bdi>}</div>}{temporary && <p className="text-sm text-muted">{t("reviewSaveHelp")}</p>}</div><div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => download("analysis-results.json", JSON.stringify(predictions, null, 2), "application/json")}>{tr("Export JSON")}</Button><Button variant="outline" onClick={() => download("analysis-results.csv", csv, "text/csv; charset=utf-8")}>{tr("Export CSV")}</Button><Button variant="outline" onClick={() => download("analysis-knowledge.csv", knowledgeCsv, "text/csv; charset=utf-8")}>{tr("Export knowledge CSV")}</Button><Link href={`${scopedHref("/analysis-jobs",knowledge?.projectId)}#job-${jobId}`} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{tr("Originating job")}</Link></div></div><div className="mt-3 flex flex-wrap gap-2 text-xs">{distribution.length ? distribution.map(([name, count]) => <span key={name} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-1"><span className="h-3 w-3 rounded-full border border-foreground/30" style={{ backgroundColor: classColors[name] ?? "#2563eb" }}/>{name} · {formatCount(count, locale)}</span>) : <span className="text-muted">{tr("No detections")}</span>}</div></section>
-    <VisionStudio images={images} mode="prediction" preferredBoxIds={preferred} renderSelection={(box, image) => {
-      if (!knowledge) return null;
+  const csv = () => csvRows([["imageId", "classIndex", "className", "confidence", "x1", "y1", "x2", "y2"], ...predictions.images.flatMap((item) => item.detections.map((detection) => [item.imageId ?? "", detection.classIndex, detection.className, detection.confidence, ...detection.boxPixelsXYXY]))]);
+  const knowledgeCsv = () => csvRows([["imageId", "detectionIndex", "className", "matchStatus", "matchMethod", "recordName", "linkedAt", "metadata"], ...predictions.images.flatMap((item, imageIndex) => item.detections.map((detection, position) => { const link = links[`${imageIndex}:${position + 1}`]; return [item.imageId ?? "", position + 1, detection.className, link?.status ?? "not-configured", link?.method ?? "", link?.recordName ?? "", link?.linkedAt ?? "", JSON.stringify(link?.values ?? {})]; }))]);
+  return <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]"><section className="rounded-xl border bg-card p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{formatCount(imageCount, locale)} {tr(imageCount === 1 ? "image" : "images")} · {formatCount(detectionCount, locale)} {tr(detectionCount === 1 ? "detection" : "detections")} <InfoTooltip term="detection"/></p><p className="mt-1 text-sm text-muted">{predictions.device ?? tr("Device unavailable")} · {predictions.durationSeconds != null ? `${predictions.durationSeconds.toFixed(2)} ${tr("seconds")}` : tr("Duration unavailable")} {tr("total processing time")}</p><p className="mt-1 text-xs text-muted">{tr("Counts sum detections across images; they do not represent unique physical objects.")}</p>{context && (knowledge || (onSave && context.modelName)) && <div className="mt-2 flex flex-wrap gap-2 text-sm"><KnowledgeLink projectId={context.projectId} name={context.projectName}/>{onSave && <bdi>{context.modelName}</bdi>}</div>}
+      {temporary && <p className="text-sm text-muted">{t(knowledge ? "reviewSaveHelp" : "visionOnlySaveHelp")}</p>}</div><div className="flex min-w-0 flex-wrap items-center gap-3"><YoloExport jobId={jobId} count={predictions.images.length}/>
+        <details className="text-sm"><summary className="py-2 text-muted">{t("exportOther")}</summary><div className="mt-2 flex flex-wrap gap-3"><Button variant="outline" onClick={() => download("analysis-results.json", JSON.stringify(predictions, null, 2), "application/json")}>{tr("Export JSON")}</Button><Button variant="outline" onClick={() => download("analysis-results.csv", csv(), "text/csv; charset=utf-8")}>{tr("Export CSV")}</Button>{knowledge && <Button variant="outline" onClick={() => download("analysis-knowledge.csv", knowledgeCsv(), "text/csv; charset=utf-8")}>{tr("Export knowledge CSV")}</Button>}</div></details>{!temporary && <Link href={`${scopedHref("/analysis-jobs",context?.projectId)}#job-${jobId}`} className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-slate-100 dark:hover:bg-slate-800">{tr("Originating job")}</Link>}</div></div><div className="mt-3 flex flex-wrap gap-2 text-xs">{distribution.length ? distribution.map(([name, count]) => <span key={name} className="inline-flex items-center gap-1.5 rounded-full border px-2 py-1"><span className="h-3 w-3 rounded-full border border-foreground/30" style={{ backgroundColor: classColors[name] ?? "#2563eb" }}/>{name} · {formatCount(count, locale)}</span>) : <span className="text-muted">{tr("No detections")}</span>}</div></section>
+    <hr className="section-divider"/><VisionStudio images={images} mode="prediction" preferredBoxIds={preferred} renderSelection={(box, image) => {
       const [imageIndex, number] = box.id.split(":").map(Number);
       const item = predictions.images[imageIndex];
       const observation = updates[box.id] ?? item.identifierObservations?.find(obs => obs.detectionIndex === number - 1);
-      return <DetectionReview key={box.id} jobId={jobId} imageId={image.id} detectionIndex={number - 1} detections={item.detections}
-        observation={observation} knowledge={knowledge} link={links[box.id]} temporary={temporary} staged={!!staged[box.id]}
-        suggestion={updates[box.id]?.lastOcrRetry ? undefined : knowledge.candidates?.[box.id]} saving={saving || reviewBusy} saveError={saveError} onSave={onSave}
+      if (!knowledge && !observation) return null;
+      return <DetectionReview key={`${box.id}:${!!knowledge}`} jobId={jobId} imageId={image.id} detectionIndex={number - 1} detections={item.detections}
+        observation={observation} knowledge={knowledge} link={knowledge ? links[box.id] : undefined} temporary={temporary} staged={!!staged[box.id]}
+        suggestion={updates[box.id]?.lastOcrRetry ? undefined : knowledge?.candidates?.[box.id]} saving={saving || reviewBusy} saveError={saveError} onSave={onSave}
         onObservation={next => setUpdates(current => ({ ...current, [box.id]: next }))}
         onBusy={value => { setReviewBusy(value); onBusy?.(value); }}
         onLink={(link, change) => {

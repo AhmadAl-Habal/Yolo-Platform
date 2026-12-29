@@ -44,11 +44,11 @@ async function fill(input: HTMLInputElement, value: string) {
 const props = { projects: [{ id: "p", name: "QA" }, { id: "q", name: "Other" }], datasets: [{ id: "d", label: "Ready", projectId: "p" }, { id: "e", label: "Other data", projectId: "q" }], models: [], interrupted: [] };
 const preflight = { ready: true, errors: [], warnings: [], dataset: { imageCounts: {}, names: [] } };
 
-function setup(cuda: boolean) {
+function setup(cuda: boolean, memoryBytes?: number) {
   const calls: { url: string; data: Record<string, unknown> }[] = [];
-  const status = cuda && process.env.LOCALVISION_ACCEPTANCE_HARDWARE
+  const status = cuda && !memoryBytes && process.env.LOCALVISION_ACCEPTANCE_HARDWARE
     ? JSON.parse(readFileSync(process.env.LOCALVISION_ACCEPTANCE_HARDWARE, "utf8"))
-    : { health: { status: "ready" }, hardware: { devices: [{ type: "cuda", available: cuda }] } };
+    : { health: { status: "ready" }, hardware: { devices: [{ type: "cuda", available: cuda, memoryBytes }] } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, options: RequestInit) => {
     if (url.includes("engine/status")) return Response.json(status);
     if (url.includes("base-models")) return Response.json({ models: [] });
@@ -57,6 +57,17 @@ function setup(cuda: boolean) {
   }));
   return calls;
 }
+
+it.each([[2, 1, 320, 0], [4, 2, 416, 1], [8, 8, 640, 2]])("selects a safe default for %i GiB and submits the same effective settings", async (gib, batch, imgsz, workers) => {
+  const posts = setup(true, gib * 1024 ** 3);
+  await render(<AdvancedTrainingStudio {...props}/>);
+  expect(selectWith("Low Memory").value).toBe(gib <= 4 ? "Low Memory" : "Balanced Training");
+  await fill(host.querySelector("input[required]")!, "VRAM");
+  await act(async () => button("Start training").click());
+  for (const post of posts) expect(post.data).toMatchObject({ configuration: { device: "cuda", batch, imgsz, workers, cache: "none", amp: true } });
+  expect(posts).toHaveLength(2);
+  if (gib <= 4) expect(presetSettings("Quick Smoke Test", undefined, gib * 1024 ** 3)).toMatchObject({ batch, imgsz, workers, epochs: 1 });
+});
 
 it.each([true, false])("reapplies presets with CUDA available = %s, then respects a manual device", async cuda => {
   const posts = setup(cuda);
@@ -253,4 +264,73 @@ it("preselects only exact compatible OCR labels, keeps saved opt-out, then allow
   expect(host.querySelector("input")!.checked).toBe(false);
   await act(async () => host.querySelector("input")!.click());
   expect(change).toHaveBeenLastCalledWith(expected);
+});
+
+it.each(["en", "ar"] as const)("targets the chosen weights, preserves input and refreshes preflight without starting training (%s)", async locale => {
+  const calls: string[] = [];
+  const scroll = vi.fn();
+  let state = "not-installed";
+  const ids = ["yolo11n", "yolo11s", "yolo11m", "yolo11l", "yolo11x"];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, opts: RequestInit = {}) => {
+    calls.push(url);
+    if (url.includes("engine/status")) return Response.json({ health: { status: "ready" }, hardware: { devices: [] } });
+    if (url === "/api/base-models") return Response.json({ models: ids.map(id => ({ id, name: id, bytes: 100, state: id === "yolo11m" ? state : "installed" })) });
+    if (url === "/api/base-models/yolo11m" && JSON.parse(String(opts.body)).action === "install") {
+      state = "installed";
+      return Response.json({ state: "downloading", progress: 0 });
+    }
+    if (url.endsWith("preflight")) return Response.json(preflight);
+    return Response.json({}, { status: 400 });
+  }));
+  await render(<AdvancedTrainingStudio {...props}/>, locale);
+  const details = host.querySelector<HTMLDetailsElement>("#base-models")!;
+  expect(details.open).toBe(false);
+  const arch = selectWith("yolo11n");
+  expect(arch.value).toBe("yolo11n");
+  expect([...arch.options].map(o => o.value)).toEqual(ids);
+  expect(host.querySelector("#weights-state")?.textContent).toContain("YOLO11N");
+  await select("q");
+  await select("yolo11m");
+  const trainingName = host.querySelector<HTMLInputElement>("input[required]")!;
+  const epochs = host.querySelector<HTMLInputElement>("#training-epochs")!;
+  await fill(trainingName, "تجربة QA"); await fill(epochs, "17");
+  const start = button(locale === "en" ? "Start training" : "بدء التدريب");
+  expect(start.disabled).toBe(true);
+  const target = host.querySelector<HTMLElement>("#weights-yolo11m")!;
+  target.scrollIntoView = scroll;
+  await act(async () => host.querySelector<HTMLButtonElement>('button[aria-controls="base-models"]')!.click());
+  expect(details.open).toBe(true);
+  expect(document.activeElement).toBe(target);
+  expect(scroll).toHaveBeenCalledOnce();
+  expect(calls.filter(c => c.includes("base-models/"))).toHaveLength(0);
+  await act(async () => target.querySelector<HTMLButtonElement>("fieldset button")!.click());
+  expect(calls.filter(c => c.includes("base-models/"))).toEqual(["/api/base-models/yolo11m"]);
+  expect(calls.filter(c => c.endsWith("preflight"))).toHaveLength(1);
+  expect(calls).not.toContain("/api/jobs");
+  expect(arch.value).toBe("yolo11m");
+  expect(trainingName.value).toBe("تجربة QA");
+  expect(epochs.value).toBe("17");
+  expect(selectWith("q").value).toBe("q"); expect(selectWith("e").value).toBe("e");
+  expect(start.disabled).toBe(false);
+  expect(host.querySelector('button[aria-controls="base-models"]')).toBeNull();
+  expect(host.textContent).toContain(locale === "en" ? "Preflight ready" : "الفحص المسبق جاهز");
+});
+
+it("keeps installation failures on the right card and never requires an official download to fine-tune", async () => {
+  const installed = { id: "yolo11s", name: "YOLO11S", state: "not-installed", bytes: 100 };
+  const send = vi.fn(async (url: string) => {
+    if (url.includes("engine/status")) return Response.json({ health: { status: "ready" }, hardware: { devices: [] } });
+    if (url === "/api/base-models") return Response.json({ models: [installed] });
+    return Response.json({ code: "BASE_ACTION_FAILED" }, { status: 503 });
+  });
+  vi.stubGlobal("fetch",send);
+  await render(<AdvancedTrainingStudio key="new" {...props}/>);
+  await select("yolo11s");
+  await act(async () => host.querySelector<HTMLButtonElement>("#weights-yolo11s fieldset button")!.click());
+  expect(host.querySelector("#weights-yolo11s [role=alert]")).toBeTruthy();
+  expect(send.mock.calls.flat()).not.toContain("/api/jobs");
+  await render(<AdvancedTrainingStudio key="model" {...props} fromModelId="m" models={[{ id:"m",projectId:"p",name:"Local",origin:"LOCAL",architecture:"yolo11s" }]}/>);
+  expect(selectWith("yolo11s").disabled).toBe(true);
+  expect(host.querySelector('button[aria-controls="base-models"]')).toBeNull();
+  expect(button("Start training").disabled).toBe(false);
 });

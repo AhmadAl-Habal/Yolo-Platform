@@ -125,7 +125,7 @@ function Plot({ history, group, large }: { history: HistoryPoint[]; group: Group
   </>;
 }
 
-export function HistoryChart({ history, group }: { history: HistoryPoint[]; group: Group }) {
+export function HistoryChart({ history, group, standalone = false }: { history: HistoryPoint[]; group: Group; standalone?: boolean }) {
   const { t } = useLanguage();
   const dialog = useRef<HTMLDialogElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -136,6 +136,7 @@ export function HistoryChart({ history, group }: { history: HistoryPoint[]; grou
     <div className="flex items-start justify-between gap-2">{heading}
       {available && <button type="button" className="inline-flex items-center gap-1 text-xs text-blue-700 hover:underline dark:text-blue-300" onClick={() => { setExpanded(true); dialog.current?.showModal(); }}><Expand size={14}/>{t("uiExpand")}</button>}
     </div>
+    {standalone && available && history.length === 1 && <p className="mt-2 text-xs text-muted">{t("singleObservation")}</p>}
     {available ? <Plot history={history} group={group} large={false}/> : <p className="py-6 text-sm text-muted">{t("uiNoRecordedEpochValuesForThisChart")}</p>}
     <dialog ref={dialog} aria-label={t(title)} onClose={() => setExpanded(false)} className="m-auto max-h-[95dvh] w-[95vw] max-w-6xl overflow-auto rounded-xl border bg-card p-4 text-foreground backdrop:bg-slate-950/70">
       {expanded && <><div className="flex items-center justify-between gap-2">{heading}<button type="button" className="inline-flex items-center gap-1 text-sm" onClick={() => dialog.current?.close()}><X size={16}/>{t("evaluationCloseChart")}</button></div>
@@ -154,7 +155,7 @@ export function TrainingHistory({ history, url }: { history: HistoryPoint[]; url
     </div>
     <div className="space-y-1 text-sm text-muted">
       <p>{t("historyOrigin")}</p>
-      {!!history.length && <><p>{t("historyHint")}</p><p className="text-xs">{t(url ? "historyRaw" : "historySaved")}</p></>}
+      {!!history.length && <><p>{t(history.length === 1 ? "singleObservation" : "historyHint")}</p><p className="text-xs">{t(url ? "historyRaw" : "historySaved")}</p></>}
     </div>
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
       <strong>{t("historyTerms")}</strong>

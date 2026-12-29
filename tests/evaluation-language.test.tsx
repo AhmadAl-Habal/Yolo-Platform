@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 vi.mock("next/image", () => ({ default: () => null }));
+import { featureKeys } from "@/components/optional-features";
 import { LanguageProvider } from "@/components/language-provider";
 import { EvaluationDashboard } from "@/components/evaluation-dashboard";
 import type { EvaluationModel } from "@/lib/evaluation-data";
@@ -22,7 +23,18 @@ describe("evaluation language", () => {
     expect(element.textContent).toContain("اختير تلقائيًا");
     expect(element.textContent).toContain("0.01");
     expect(element.textContent).not.toContain("Auto selected");
+    expect(element.textContent).not.toContain("منحنيات التدريب المحفوظة");
+    localStorage.setItem(featureKeys.artifacts, "on");
+    act(() => { window.dispatchEvent(new StorageEvent("storage", { key: featureKeys.artifacts })); });
     expect(element.textContent).toContain("منحنيات التدريب المحفوظة");
+    expect(element.querySelector("a[download='results.png']")).toBeNull();
+    const tabs = element.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    for (const [start, key, target] of [[0, "ArrowLeft", 1], [1, "End", tabs.length - 1], [tabs.length - 1, "Home", 0]] as const) {
+      act(() => { tabs[start].dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+      expect(document.activeElement).toBe(tabs[target]);
+      expect(tabs[target].getAttribute("aria-selected")).toBe("true");
+    }
+    localStorage.removeItem(featureKeys.artifacts);
     act(() => root.unmount()); element.remove(); vi.unstubAllGlobals();
   });
 });

@@ -1,14 +1,16 @@
-# GitHub review and Pop!_OS CPU update
+# GitHub review and Pop!_OS update
+
+Use the [current owner review and publication list](v1-owner-review.md), [Pop!_OS commands](v1-optional-knowledge-release.md#existing-pop_os-installation) and [cross-platform checks](cross-platform-stabilization.md). The publication counts and six files below describe the earlier handoff. The private transfer instructions and checksums still apply.
 
 27 December 2026 · Windows verification · Existing private repository, branch `main`
 
 **Ready for owner code review.** No new migration or Node package is required. The optional CPU OCR profile now pins the locally working ONNX Runtime alongside RapidOCR. The real Windows pickup test, isolated transfer checks and production build passed. Linux installation, protected browser layout and sign-in on the second machine remain owner acceptance items. No packages were installed, no model was trained and no Git publication action was taken.
 
-## Publication evidence
+## Publication evidence from the earlier handoff
 
 - The final scan covered 355 tracked files and six untracked publication candidates. There were 31 modified files, zero staged changes and no whitespace errors. The existing baseline already tracks the Next.js and Python sources, `ai/src/localvision_ai/identifier.py`, `ai/pyproject.toml`, `ai/requirements/{app,cpu,cuda,ocr-experimental}.txt`, `package.json`, `package-lock.json`, `.env.example`, `scripts/start-local.mjs`, `scripts/start-engine.mjs`, database scripts and tests. Include their updates. The npm root dependencies and devDependencies match the lockfile.
 - Keep `prisma/schema.prisma`, `prisma/migrations/migration_lock.toml` and all seven tracked migration directories. These are `20261214205631_phase2_platform_core`, `20261214215942_phase3_job_foundation`, `20261214230000_init`, `20261221060000_training_job_name`, `20261221180000_platform_management`, `20261222145557_knowledge_base_linking` and `20261222150000_knowledge_model_class_map`. The last three are already tracked. Local Prisma status is up to date.
-- Include **all six new files** in Changes. They are `src/components/project-context.tsx`, `src/server/knowledge/review.ts`, `src/server/knowledge/vehicle-template.ts`, `tests/vehicle-review.test.tsx` and both reports linked here and in [the vehicle handoff](owner-ocr-knowledge-base-refinement-report.md). Include the modified routes, components, translations, lookup logic, tests, README files, installation guide, roadmap, environment template, ignore rules and optional OCR profile.
+- The earlier handoff added six files, now tracked. They include the project context component, knowledge review and vehicle template services, vehicle review tests, this guide and the [vehicle handoff](owner-ocr-knowledge-base-refinement-report.md).
 - No ignored files were tracked. Probes confirmed exclusions for local environment files, databases, backups, datasets, uploads, weights, runs, OCR caches, virtual environments, build output, QA artifacts and logs. The only tracked binary assets were the favicon and the existing Arabic manual PDF (about 1.12 MiB). No detected local secret values or publication credentials. Credential-pattern hits were synthetic authentication and error-redaction tests. The scanner cannot certify the contents of every historical commit or embedded PDF image.
 - Runtime imports and paths were reviewed for case and separators. No case collisions or unresolved case-sensitive `@/` source imports were found. The optional PowerShell comparison queue uses Windows Python. The main launcher uses `ai/.venv/bin/python` on Linux, sets `PYTHONPATH`, binds loopback and passes the local environment to both services. SQLite paths resolve from `prisma/`. Both services resolve relative `STORAGE_ROOT` from the repository. Run as the local owner with writable storage and database directories.
 - Checks passed on Windows with Node 26.15.0 and Python 3.11.9. TypeScript and ESLint were clean, Next.js 16.5.1 built successfully, Vitest passed 195/195 in 65 files with two workers and local evidence enabled, and pytest passed 38/38 with one Starlette test-client deprecation warning. Private artifact cases skip without their inputs. All six Bash blocks passed a Git Bash syntax check. Both launchers passed Node syntax checks. The four private transfer and checkpoint hashes were verified against this guide. The Windows OCR check initialized three bundled models and found Tesseract English data. No Linux wheel or clean-install test was performed here.
@@ -16,9 +18,9 @@
 
 ## GitHub Desktop
 
-1. Select the existing repository and `main`. Fetch origin and check for unexpected incoming changes before committing. Review the complete Changes list, including every new file above. Do not publish a new repository.
+1. Select the existing repository and `main`. Fetch origin and check for unexpected incoming changes before committing. Review the complete Changes list, including the [current additions](v1-owner-review.md#publication). Do not publish a new repository.
 2. Check that no `.env` other than `.env.example`, ZIP, CSV data, database, private image, model or QA log is selected. Keep the repository private. The handoff contains local demonstration paths, fictional record values and the example plate. Review those details before any wider sharing.
-3. Suggested summary **Keep project context and review OCR matches in the detection inspector**. The owner can choose **Commit to main**, review History, then **Push origin**. Verify the remote includes the six new files, dependency definitions and seven migrations before updating Pop!_OS.
+3. Suggested summary **Make Knowledge Base integration optional and stabilize Windows and Linux setup**. The owner can choose **Commit to main**, review History, then **Push origin**. Verify the remote includes all current additions, dependency definitions and seven migrations before updating Pop!_OS.
 
 ## Existing Pop!_OS installation
 
@@ -75,25 +77,22 @@ git diff --stat HEAD..origin/main
 
 Keep the backup private and outside Git. If any storage paths are symbolic links to other volumes, back up their actual targets separately. Review incoming paths for local data conflicts. Resolve local changes or divergence before pulling.
 
-### 2. Update code and the existing CPU environment · required
+### 2. Update code and check the Python profile
 
-Use the project's Node 24 profile or the working supported local Node installation. This procedure assumes a working Python 3.11 CPU virtual environment.
+Use the project's Node 24 profile or the working supported local Node installation. Use the existing Python 3.11 environment. Keep an existing working Python profile. Use the installer only to set up or deliberately change the profile.
 
 ```bash
 git pull --ff-only origin main
 npm ci
 py=ai/.venv/bin/python
-"$py" -m pip install -r ai/requirements/cpu.txt
-"$py" -m pip install -r ai/requirements/app.txt
-"$py" -m pip install --no-deps -e ai
-"$py" -c 'import torch, torchvision; print(torch.__version__, torchvision.__version__); assert torch.version.cuda is None and not torch.cuda.is_available()'
+"$py" -c 'import torch, torchvision, ultralytics, fastapi, uvicorn; print(torch.__version__)'
 npm run db:generate
 npm run db:deploy
 npm run storage:init
 ./node_modules/.bin/prisma migrate status
 ```
 
-The CPU profile selects torch 2.7.1 and torchvision 0.22.1 from the CPU wheel index. If the check reports a CUDA build from an earlier setup, correct it in this venv with `"$py" -m pip install --force-reinstall --no-deps -r ai/requirements/cpu.txt` and repeat the check. Do not install the CUDA profile. If migrations fail, retain the backup, stop and diagnose the failed migration. Do not reset, reseed or run administrator creation.
+If needed, explicitly choose either `"$py" ai/install-profile.py cpu` or `"$py" ai/install-profile.py cuda` for a compatible NVIDIA workstation. The CUDA installer verifies a real PyTorch calculation on the selected GPU. For problems, follow [the profile verification guide](../installation.md#switch-or-verify-pytorch-on-an-existing-machine). If migrations fail, retain the backup and diagnose the failure without resetting the database.
 
 ### 3. OCR profiles and configuration
 
@@ -134,7 +133,7 @@ node -r dotenv/config -e 'console.log("OCR",process.env.LOCALVISION_OCR_BACKEND 
 npm run start:local
 ```
 
-Sign in with the existing administrator at the configured localhost port. In System Status check the engine, storage, database and CPU. Engine health alone cannot establish OCR readiness. Perform the image check below and inspect the actual OCR reading and backend under Technical details.
+Sign in with the existing administrator at the configured localhost port. In System Status check the engine, storage, database and selected device. Engine health alone cannot establish OCR readiness. Perform the image check below and inspect the actual OCR reading and backend under Technical details.
 
 ## Transfer the demonstration privately
 
@@ -150,6 +149,6 @@ The package was created using the trusted Model Registry exporter and inspected 
 
 1. On Linux run `sha256sum Santu.localvision.zip vehicle-demo.csv b9b413f7-56da-4c43-8bdc-cf14ee4af724.jpg` in the transfer directory before renaming anything. Stop on a mismatch.
 2. Use or create **Vehicle & Plate Comparison**. If the exact trusted model already exists, reuse it. Otherwise go to **Model Registry → Import a portable LocalVision model package**, select the vehicle project and the prepared ZIP. The model starts as **Registered**. Confirm the trusted source, enter the **checkpoint** SHA-256 `5d7119dc671d66016dde4fad531b48111855cc4a14a4314ef2730167e529420e` and choose **Validate checkpoint** as administrator. Wait for readiness. The package includes both evaluation JSON splits, training plots, confusion matrices and PR curves. No dataset or training run is required for inference.
-3. In the Santu card enable **License Plate Recognition (OCR)**, choose plate `license-plate` and vehicle `vehicle`, then **Save model settings**. Follow its Knowledge Base link and verify the project. Apply **Fields → Apply Vehicle Registry template** if needed. This recreates the seven typed keys. The template preserves compatible fields and makes additions optional for existing populated projects.
+3. In the Santu card enable **License Plate Recognition (OCR)**, choose plate `license-plate` and vehicle `vehicle`, then **Save model settings**. For matching, enable **Settings → Optional Features → Knowledge Base Integration** in this browser. Return to the Santu card, follow its Knowledge Base link and verify the project. For OCR alone, leave integration off and skip the record steps. Apply **Fields → Apply Vehicle Registry template** if needed. This recreates the seven typed keys. The template preserves compatible fields and makes additions optional for existing populated projects.
 4. Search Records for the plate. If absent, use **Import / Export** to preview the CSV. Check the identifier and all seven fields. Import only when one row is valid and zero invalid. A test against a separate migrated SQLite database successfully imported this package and record, rejected the duplicate row and found the real OCR candidate. The test did not mark the imported checkpoint trusted.
 5. In **Prediction**, choose this project, Santu and **CPU**. Upload the JPEG once, inspect the recognized text and compare it with the visible plate. Correct if necessary, confirm the fictional record and reopen from Results after refreshing. Check **Evaluation** for separate validation and test splits. No unattended matching guarantee is implied. For later dataset work, transfer the authorized original YOLO ZIP separately through Datasets. Saved Windows results stay on Windows. Export JSON, CSV and annotations for reference or run the image locally for a new Linux result.

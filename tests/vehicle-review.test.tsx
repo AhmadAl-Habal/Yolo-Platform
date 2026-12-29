@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { ModelRegistry } from "@/components/model-registry";
 import { ResultViewer, type Predictions } from "@/components/result-viewer";
+import { knowledgePreference, OptionalFeatures } from "@/components/optional-features";
 import { LanguageProvider } from "@/components/language-provider";
 import type { KnowledgeDisplay, KnowledgeView } from "@/server/knowledge/linking";
 import { KnowledgeManager } from "@/components/knowledge-manager";
@@ -16,11 +17,12 @@ vi.mock("next/link", () => ({ default: ({ children,href }: { children: React.Rea
 vi.mock("@/components/ui/tooltip", () => ({ Tooltip: ({ children }: { children: React.ReactNode }) => <span>{children}</span> }));
 let root: Root, host: HTMLDivElement;
 beforeEach(() => {
+  localStorage.setItem(knowledgePreference, "on");
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT",true);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+afterEach(() => { act(() => root.unmount()); localStorage.removeItem(knowledgePreference); host.remove(); vi.unstubAllGlobals(); });
 const sample: Predictions = { images:[{ imageId:"red", width:300, height:200, processingMilliseconds:12,
   detections:[{ classIndex:0,className:"truck",confidence:0.9,boxPixelsXYXY:[5,5,280,168] },{ classIndex:1,className:"plate",confidence:0.85,boxPixelsXYXY:[35,100,140,125] }],
   identifierObservations:[{ detectionIndex:1, normalizedIdentifier:"xy 12", ocr:{status:"recognized",engine:"rapidocr",text:"XY 12",confidence:0.93},vehicleDetectionIndices:[0],association:{status:"associated",vehicleIndex:0} }] }] };
@@ -112,9 +114,13 @@ it("uses model-specific knowledge and prediction links and limits OCR settings t
   const model = { id:"santu", projectId:"cars", project:"Cars", name:"Selected model", version:"1", architecture:"yolo11n", ready:true, readiness:"Ready", archived:false, classes:["plate","vehicle"], status:"VALIDATED", description:null, tags:[], createdAt:"2026-12-24T00:00:00.000Z", trainingAt:null, trainingJobId:null, dataset:null, epochs:50, size:null, precision:null, recall:null, map50:null, map95:null, provenance:"fixture", experiment:{}, ocrCompatible:true };
   await act(async () => root.render(<ModelRegistry projects={[{id:"cars",name:"Cars"},{id:"ppe",name:"PPE"}]}
     items={[model,{...model,id:"ppe1",projectId:"ppe",project:"PPE",classes:["helmet"],ocrCompatible:false}]}/>));
-  const links = [...host.querySelectorAll("article a")].map(a => a.getAttribute("href"));
-  expect(links).toContain("/knowledge-base?project=cars");
-  expect(links).toContain("/analysis-jobs?projectId=cars&modelId=santu");
+  const links = () => [...host.querySelectorAll("article a")].map(a => a.getAttribute("href"));
+  expect(links()).toContain("/knowledge-base?project=cars");
+  expect(links()).toContain("/analysis-jobs?projectId=cars&modelId=santu");
+  localStorage.setItem(knowledgePreference, "off");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: knowledgePreference })); });
+  expect(host.querySelector('article a[href*="knowledge-base"]')).toBeNull();
+  expect(links()).toContain("/analysis-jobs?projectId=cars&modelId=santu");
   expect([...host.querySelectorAll("article summary")].filter(e=>e.textContent?.includes("OCR"))).toHaveLength(1);
 });
 
@@ -156,4 +162,92 @@ it.skipIf(!process.env.LOCALVISION_VEHICLE_REVIEW)("renders the saved snapshot r
   expect(host.textContent).toContain("BBX 3499");
   expect(host.textContent).not.toContain("سجل مقترح");
   expect([...host.querySelectorAll("a")].map(a=>a.getAttribute("href"))).toContain("/knowledge-base?project=" + view.projectId + "&record=" + view.links["0:2"].recordId);
+  localStorage.setItem(knowledgePreference, "off");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: knowledgePreference })); });
+  expect(host.textContent).not.toMatch(/Demo Vehicle|Demo Owner|Silverado|BBX3499|تم التأكيد بالمراجعة/);
+  expect(host.querySelector('a[href*="knowledge-base"]')).toBeNull();
+  expect(host.textContent).toContain("BBX 3499");
+  expect(host.textContent).toContain("rapidocr");
+  localStorage.setItem(knowledgePreference, "on");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: knowledgePreference })); });
+  expect(host.textContent).toContain("Demo Vehicle 01");
+});
+
+it("keeps standalone OCR, crop and retry with no lookup, including when knowledge data is absent", async () => {
+  localStorage.removeItem(knowledgePreference);
+  const send = vi.fn().mockResolvedValueOnce(Response.json({ result: { status:"recognized",engine:"rapidocr",text:"XY 23",confidence:0.97 } }))
+    .mockResolvedValueOnce(Response.json({ code:"OCR_RETRY_FAILED" },{ status:503 }));
+  vi.stubGlobal("fetch",send);
+  await act(async () => root.render(<ResultViewer jobId="job" predictions={sample} knowledge={null} classColors={{}} imageInfo={{}}/>));
+  expect(host.textContent).toContain("XY 12");
+  expect(host.textContent).toContain("93.00%");
+  expect(host.textContent).toContain("rapidocr");
+  expect(host.querySelector('svg[viewBox="35 100 105 25"]')).toBeTruthy();
+  await click("Retry OCR");
+  expect(host.textContent).toContain("XY 23");
+  expect(host.textContent).toContain("97.00%");
+  await click("Retry OCR");
+  expect(host.textContent).toContain("OCR retry failed.");
+  expect(send.mock.calls.map(call=>call[0])).toEqual(["/api/identifier-ocr","/api/identifier-ocr"]);
+  expect(host.textContent).not.toMatch(/database matching|knowledge|vehicle association|link a record|identifier to look up/i);
+});
+
+it.each(["en","ar"] as const)("hides stored snapshots and controls immediately while preserving OCR and original data (%s)",async locale => {
+  localStorage.removeItem(knowledgePreference);
+  const view = {...knowledge,links:{"0:2":{...found,historical:true}}};
+  const original = structuredClone(view);
+  await act(async () => root.render(<LanguageProvider initialLocale={locale}><OptionalFeatures/>
+    <div id="viewer"><ResultViewer jobId="job" predictions={sample} knowledge={view} classColors={{}} imageInfo={{}}/></div></LanguageProvider>));
+  const viewer = host.querySelector("#viewer")!;
+  const toggle = host.querySelector<HTMLButtonElement>('[role="switch"]')!;
+  function off() {
+    expect(viewer.textContent).toContain("XY 12");
+    expect(viewer.textContent).toContain("rapidocr");
+    expect(viewer.textContent).not.toMatch(/Fictional pickup|XY12|knowledge|vehicle association|database matching|link a record|match identifier|الربط بالمركبة|قاعدة المعرفة|المطابقة مع قاعدة البيانات|مطابقة المعرّف/i);
+    expect(viewer.querySelector('a[href*="knowledge-base"]')).toBeNull();
+    expect(viewer.querySelector('a[href*="projectId=cars"]')).toBeTruthy();
+  }
+  off();
+  await act(async () => toggle.click());
+  expect(viewer.textContent).toContain("Fictional pickup");
+  expect(viewer.querySelector('a[href*="record=fiction"]')).toBeTruthy();
+  await act(async () => toggle.click());
+  off();
+  expect(view).toEqual(original);
+});
+
+it("honors a change in another tab during OCR and never follows it with a hidden lookup", async () => {
+  let resolve!: (response: Response) => void;
+  const send = vi.fn(() => new Promise<Response>(accept => { resolve = accept; }));
+  vi.stubGlobal("fetch", send);
+  await render();
+  await click("Retry OCR");
+  expect(host.textContent).toContain("Reading…");
+  localStorage.setItem(knowledgePreference, "off");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: knowledgePreference })); });
+  await act(async () => resolve(Response.json({ result: { status: "recognized", engine: "rapidocr", text: "QA 555", confidence: 0.88 } })));
+  expect(host.textContent).toContain("QA 555");
+  expect(host.textContent).not.toContain("Fictional pickup");
+  expect(send).toHaveBeenCalledOnce();
+});
+
+it.each(["unreadable", "unavailable"])("shows an independent OCR %s state", async status => {
+  localStorage.removeItem(knowledgePreference);
+  const pred = structuredClone(sample);
+  pred.images[0].identifierObservations![0].ocr = { status, text: "", confidence: null, engine: "tesseract" };
+  await render(pred);
+  expect(host.textContent).toContain(status);
+  expect(host.textContent).toContain("Retry OCR");
+  expect(host.textContent).toContain("No text");
+  expect(host.textContent).not.toMatch(/Fictional pickup|enter the identifier|match identifier|knowledge/i);
+  if (status === "unavailable") expect(host.textContent).toContain("System Status");
+});
+
+it("omits the entire class record panel for ordinary detections without OCR", async () => {
+  localStorage.removeItem(knowledgePreference);
+  const image = { ...sample.images[0], identifierObservations: undefined };
+  await render({ images: [image] }, { ...knowledge, links: { "0:1": { ...found, method: "class" } } });
+  expect(host.textContent).toContain("truck");
+  expect(host.textContent).not.toMatch(/Fictional pickup|knowledge|retry OCR|refresh class|link a record/i);
+  expect(host.textContent).toContain("Export CSV");
 });

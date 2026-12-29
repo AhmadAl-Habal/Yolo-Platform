@@ -1,40 +1,19 @@
-"""Verify the installed AI stack with a real synchronized CUDA computation."""
-
-import importlib.metadata as metadata
+"""Verify device zero with the same synchronized computation as the engine."""
 import json
-import subprocess
+from pathlib import Path
 import sys
 
-import torch
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from localvision_ai.hardware import inspect
 
-
-if not torch.cuda.is_available():
-    raise RuntimeError("CUDA is unavailable; GPU verification failed.")
-
-device = torch.device("cuda:0")
-matrix = torch.rand((1024, 1024), device=device)
-product = matrix @ matrix
-torch.cuda.synchronize(device)
-mean = float(product.mean().item())
-free_bytes, total_bytes = torch.cuda.mem_get_info(device)
-driver = subprocess.check_output(
-    ["nvidia-smi", "--query-gpu=driver_version", "--format=csv,noheader"],
-    text=True,
-    encoding="utf-8",
-).strip().splitlines()[0]
-
-print(json.dumps({
-    "python": sys.version.split()[0],
-    "packages": {name: metadata.version(name) for name in (
-        "pip", "torch", "torchvision", "ultralytics", "numpy", "opencv-python",
-        "pillow", "pyyaml", "pydantic", "pytest",
-    )},
-    "torch_cuda_runtime": torch.version.cuda,
-    "driver": driver,
-    "gpu": torch.cuda.get_device_name(device),
-    "vram_total_bytes": total_bytes,
-    "vram_free_bytes_at_check": free_bytes,
-    "cuda_available": True,
-    "matrix_mean": mean,
-    "cuda_synchronized": True,
-}, indent=2))
+info = inspect(include_ocr=False)
+if info["cuda_available"]:
+    info.update(gpu=info["name"], vram_total_bytes=info["memoryBytes"],
+                vram_free_bytes_at_check=info["freeBytes"], cuda_synchronized=True,
+                torch_cuda_runtime=info["cuda_runtime"])
+print(json.dumps(info, indent=2))
+if not info["cuda_available"]:
+    raise SystemExit({
+        "CPU_ONLY": "CPU-only PyTorch. For NVIDIA install ai/requirements/cuda.txt with this venv's Python.",
+        "CUDA_OUT_OF_MEMORY": "GPU memory exhausted. Close GPU applications and retry.",
+    }.get(info["issue"], "CUDA execution failed. Check the NVIDIA driver, PyTorch runtime and GPU compatibility."))

@@ -1,4 +1,5 @@
 "use client";
+import { useKnowledgeEnabled } from "@/components/optional-features";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useLanguage } from "@/components/language-provider";
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function IdentifierConfigFields({ modelId, onChange, onBlock }: Props) {
+  const knowledge = useKnowledgeEnabled();
   const { t } = useLanguage();
   const [classes, setClasses] = useState<string[]>([]);
   const [selection, setSelection] = useState<IdentifierConfig>({ plateClasses: [], vehicleClasses: [] });
@@ -62,7 +64,7 @@ export function IdentifierConfigFields({ modelId, onChange, onBlock }: Props) {
   const invalid = enabled && (!selection.plateClasses.length || !selection.vehicleClasses.length);
   return <fieldset disabled={saving} className="min-w-0 space-y-3 rounded-lg border bg-background p-3 text-sm">
     <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={enabled} onChange={event => update(event.target.checked, selection)}/>{t("ocrTitle")}</label>
-    <p className="text-xs text-muted">{t("ocrGuide")} {t(enabled ? "ocrPersist" : "ocrConfirm")}</p>
+    <p className="text-xs text-muted">{t(knowledge ? "ocrGuide" : "visionOnlyOcrGuide")} {t(enabled ? "ocrPersist" : "ocrConfirm")}</p>
     {enabled && <div className="grid gap-3 sm:grid-cols-2">
       {(["plateClasses", "vehicleClasses"] as const).map(role => {
         const values = selection[role], plate = role === "plateClasses";

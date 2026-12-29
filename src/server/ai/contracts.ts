@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 export const engineHealthSchema = z.object({ status: z.enum(["ready", "unavailable", "degraded"]), version: z.string(), apiVersion: z.string() });
-export const hardwareSchema = z.object({ devices: z.array(z.object({ name: z.string(), type: z.enum(["cpu", "cuda", "other"]), available: z.boolean() })) });
+export const hardwareSchema = z.object({ devices: z.array(z.object({ name: z.string(), type: z.enum(["cpu", "cuda", "other"]), available: z.boolean(), memoryBytes: z.number().positive().optional() })),
+  cudaIssue: z.string().nullish(), ocrBackend: z.enum(["tesseract", "rapidocr", "consensus", "unknown"]).optional(), ocrIssues: z.array(z.string()).optional() });
 export const engineSystemSchema = z.object({ python: z.string(), torch: z.string(), ultralytics: z.string().nullable(), cudaAvailable: z.boolean(), cudaRuntime: z.string().nullable() });
 export const baseModelCatalogSchema = z.object({ models: z.array(z.object({
   id: z.string(), name: z.string(), architecture: z.string(), variant: z.string(), usage: z.string(),

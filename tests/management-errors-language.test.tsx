@@ -5,6 +5,7 @@ import { expect, it, vi } from "vitest";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 import { LanguageProvider } from "@/components/language-provider";
 import { ProjectEditor } from "@/components/project-editor";
+import { featureKeys } from "@/components/optional-features";
 import { ImageOrganizer } from "@/components/image-organizer";
 
 it("renders the project failure in Arabic and keeps entered values", async () => {
@@ -25,10 +26,14 @@ it("renders a coded source failure in Arabic without raw response text", async (
   const element = document.createElement("div"); document.body.append(element); const root = createRoot(element);
   await act(async () => root.render(<LanguageProvider initialLocale="ar"><ImageOrganizer sources={[{ id: "s", name: "Fictional source", project: "Project", description: null, archived: false, images: 0 }]} batches={[]}/></LanguageProvider>));
   await act(async () => element.querySelector("button")!.click());
+  expect(element.textContent).not.toContain("Fictional source");
+  localStorage.setItem(featureKeys.sources, "on");
+  act(() => { window.dispatchEvent(new StorageEvent("storage", { key: featureKeys.sources })); });
   const save = [...element.querySelectorAll("button")].find((button) => button.textContent?.trim() === "حفظ")!;
   await act(async () => save.click());
   expect(element.textContent).toContain("لم يُعثر على المصدر");
   expect(element.textContent).not.toContain("fixture-secret");
   expect(element.textContent).toContain("Fictional source");
+  localStorage.removeItem(featureKeys.sources);
   act(() => root.unmount()); element.remove(); vi.unstubAllGlobals();
 });

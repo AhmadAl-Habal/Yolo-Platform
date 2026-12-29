@@ -1,3 +1,4 @@
+import { readyModelProjects } from "@/server/models/quick-test";
 import { open, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse } from "next/server";
@@ -38,6 +39,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     try { const bytes = Buffer.alloc(count); const result = await file.read(bytes, 0, count, start); log = bytes.subarray(0, result.bytesRead).toString("utf8"); nextLogOffset = start + result.bytesRead; }
     finally { await file.close(); }
   } catch { /* no worker log yet */ }
-  return NextResponse.json({ metrics, hasRawMetrics: !!csv, log, nextLogOffset, runKey, lastGpuMemoryBytes, configuration: config, resultModelId: typeof refs.modelId === "string" ? refs.modelId : null,
+  let quickProjectId: string | null | undefined;
+  if (job.state === "COMPLETED" && typeof refs.modelId === "string" && new URL(request.url).searchParams.has("checkModel")) {
+    const ready = await readyModelProjects([refs.modelId]);
+    quickProjectId = ready.get(refs.modelId) === job.projectId ? job.projectId : null;
+  }
+  return NextResponse.json({ quickProjectId, metrics, hasRawMetrics: !!csv, log, nextLogOffset, runKey, lastGpuMemoryBytes, configuration: config, resultModelId: typeof refs.modelId === "string" ? refs.modelId : null,
     validation: refs.validation ?? null, test: refs.test ?? null, run });
 }

@@ -8,8 +8,19 @@ vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("@/components/result-viewer", () => ({ ResultViewer: () => null }));
 vi.mock("@/components/ui/file-dropzone", () => ({ FileDropzone: ({ onSelectionChange }: { onSelectionChange: (files: File[]) => void }) => <button type="button" onClick={() => onSelectionChange([new File(["x"], "owner.jpg", { type: "image/jpeg" })])}>Fixture image</button> }));
 vi.mock("@/lib/upload", () => ({ uploadFormData: vi.fn(async () => { throw new Error("Fixture diagnostic"); }) }));
+import { knowledgePreference } from "@/components/optional-features";
 import { LanguageProvider } from "@/components/language-provider";
-import { QuickTestModel } from "@/components/quick-test-model";
+import { AiStudio } from "@/components/ai-studio";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
+function QuickTestModel({ models, initialModelId = models[0].id }: {
+  models: {id:string; project:string; projectId:string; name:string; classes:string[]}[]; initialModelId?:string;
+}) {
+  return <AiStudio mode="inference" initialQuick initialModelId={initialModelId}
+    initialProjectId={models.find(model => model.id === initialModelId)?.projectId}
+    projects={models.map(model => ({id:model.projectId, name:model.project}))}
+    models={models.map(model => ({...model,version:"1"}))}/>;
+}
 import { uploadFormData } from "@/lib/upload";
 
 describe("Quick Test language", () => {
@@ -57,12 +68,14 @@ describe("Quick Test language", () => {
     expect(element.textContent).toContain("vehicle");
     act(() => root.unmount()); element.remove(); vi.unstubAllGlobals();
   });
-  it("uses the selected model project and saves a completed result only once", async () => {
+  it.each([false, true])("uses the selected model project and saves only once (integration %s)", async enabled => {
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    localStorage.setItem(knowledgePreference, enabled ? "on" : "off");
     const completed = { id:"q", state:"COMPLETED", progress:100, predictions:{images:[]}, saved:false };
     let saves = 0;
+    let payload;
     vi.stubGlobal("fetch", vi.fn(async (url:string, init?:RequestInit) => {
-      if (init?.method === "PATCH") { saves++; return Response.json({saved:true}); }
+      if (init?.method === "PATCH") { saves++; payload = JSON.parse(String(init.body)); return Response.json({saved:true}); }
       if (url.endsWith("/quick-tests/q")) return Response.json({...completed,saved:!!saves});
       return Response.json({ health:{status:"ready"},hardware:{devices:[]},classes:[] });
     }));
@@ -72,14 +85,16 @@ describe("Quick Test language", () => {
     await act(async () => root.render(<QuickTestModel initialModelId="vehicle" models={[
       {id:"ppe",name:"PPE",project:"First",projectId:"aa",classes:[]},
       {id:"vehicle",name:"Car",project:"Cars",projectId:"bb",classes:["car","plate"]}]}/>));
-    expect(el.querySelector('a[href="/knowledge-base?project=bb"]')).toBeTruthy();
+    expect(!!el.querySelector('a[href="/knowledge-base?project=bb"]')).toBe(enabled);
     await act(async () => [...el.querySelectorAll("button")].find(b=>b.textContent==="Fixture image")!.click());
     await act(async () => { el.querySelector("form")!.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true})); });
     expect(el.textContent).toContain("100%");
     expect(el.textContent).not.toMatch(/temporary/i);
     const save = [...el.querySelectorAll("button")].find(b=>/save to results/i.test(b.textContent!))!;
     await act(async () => { save.click(); save.click(); });
+    localStorage.removeItem(knowledgePreference);
     expect(saves).toBe(1);
+    expect(payload).toEqual({ manualLinks: [] });
     expect(el.querySelector('a[href="/results/q"]')).toBeTruthy();
     expect(el.textContent).not.toMatch(/save to results/i);
     act(() => root.unmount()); el.remove(); vi.unstubAllGlobals();

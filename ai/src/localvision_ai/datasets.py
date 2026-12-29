@@ -68,8 +68,8 @@ def _within(path: Path, root: Path) -> Path:
 def _split_directory(value: object, split: str, dataset_root: Path) -> Path:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"Missing {split} split path in data.yaml")
-    raw = value.strip().rstrip("/")
-    if "\\" in raw or ":" in raw or raw.startswith("/"):
+    raw = value.strip().replace("\\", "/").rstrip("/")
+    if ":" in raw or raw.startswith("/"):
         raise ValueError(f"Unsafe {split} split path in data.yaml")
     if raw.startswith("../"):
         # Roboflow exports often use ../train/images although train is beside data.yaml.

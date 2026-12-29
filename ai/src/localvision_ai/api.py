@@ -24,6 +24,7 @@ from .artifacts import checksum, training_history, write_json
 from .config import TrainConfig
 from .datasets import load_dataset, write_training_yaml
 from . import base_models
+from .hardware import cuda_status, ocr_status
 from .training import resume_eligibility
 
 VERSION = "0.3.0"
@@ -272,27 +273,27 @@ def health() -> dict:
 
 @app.get("/hardware")
 def hardware() -> dict:
-    import torch
-
-    devices = [{"name": "CPU", "type": "cpu", "available": True}]
-    devices.append({"name": torch.cuda.get_device_name(0) if torch.cuda.is_available() else "NVIDIA CUDA",
-                    "type": "cuda", "available": bool(torch.cuda.is_available())})
-    return {"devices": devices}
+    gpu = cuda_status()
+    cuda = {"name": gpu.get("name", "NVIDIA CUDA"), "type": "cuda", "available": gpu["cuda_available"]}
+    if gpu["cuda_available"]:
+        cuda["memoryBytes"] = gpu["memoryBytes"]
+    return {"devices": [{"name": "CPU", "type": "cpu", "available": True}, cuda],
+            "cudaIssue": gpu.get("issue"), **ocr_status()}
 
 
 @app.get("/system")
 def system_info() -> dict:
     import importlib.metadata
     import sys
-    import torch
+    gpu = cuda_status()
 
     try:
         ultralytics_version = importlib.metadata.version("ultralytics")
     except importlib.metadata.PackageNotFoundError:
         ultralytics_version = None
-    return {"python": sys.version.split()[0], "torch": torch.__version__,
-            "ultralytics": ultralytics_version, "cudaAvailable": torch.cuda.is_available(),
-            "cudaRuntime": torch.version.cuda}
+    return {"python": sys.version.split()[0], "torch": importlib.metadata.version("torch"),
+            "ultralytics": ultralytics_version, "cudaAvailable": gpu["cuda_available"],
+            "cudaRuntime": gpu["cuda_runtime"]}
 
 
 @app.post("/datasets/validate")
@@ -375,9 +376,9 @@ def training_preflight(body: TrainRequest) -> dict:
         warnings.append(message)
         warning_codes.append(code)
     if config.device == "cuda":
-        import torch
-        if not torch.cuda.is_available():
-            add_error("CUDA_UNAVAILABLE", "CUDA was selected but no CUDA device is available; select CPU explicitly")
+        gpu = cuda_status()
+        if not gpu["cuda_available"]:
+            add_error(gpu["issue"], "CUDA check failed. Check the PyTorch build and driver or choose CPU.")
     if config.init_mode == "pretrained":
         try:
             base_models.installed(config.base_model_id or config.architecture, STORAGE / "base-models", ROOT)
@@ -436,8 +437,11 @@ def training_preflight(body: TrainRequest) -> dict:
         add_warning("NO_TEST_SPLIT", "No independent test split is available; only validation will be reported")
     if config.device == "cpu":
         add_warning("CPU_SLOW", "CPU training may take considerably longer than CUDA training")
-    if config.device == "cuda" and config.architecture in {"yolo11l", "yolo11x"}:
-        add_warning("GPU_MEMORY_RISK", "This large model may exceed available GPU memory at the selected image size and batch")
+    if config.device == "cuda" and gpu["cuda_available"] and (
+            config.architecture in {"yolo11l", "yolo11x"} or gpu["memoryBytes"] <= 2 * 1024**3 or
+            (gpu["memoryBytes"] <= 4 * 1024**3 and
+             (config.batch > 2 or config.imgsz > 416 or config.architecture != "yolo11n"))):
+        add_warning("GPU_MEMORY_RISK", "Limited GPU memory. Prefer YOLO11n and Low Memory or choose CPU.")
     free = shutil.disk_usage(STORAGE if STORAGE.exists() else ROOT).free
     if free < 512 * 1024 * 1024:
         add_error("DISK_CRITICAL", "Less than 512 MiB of storage is free for checkpoints and logs")

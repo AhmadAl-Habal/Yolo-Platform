@@ -2,9 +2,13 @@ import { baseModelCatalogSchema, engineHealthSchema, engineJobSchema, engineResu
 
 const baseUrl = process.env.AI_ENGINE_URL ?? "http://127.0.0.1:8000";
 
-export type EngineErrorCode = "ENGINE_CREDENTIAL_MISSING" | "ENGINE_TIMEOUT" | "ENGINE_UNREACHABLE" | "ENGINE_AUTH_FAILED" | "ENGINE_REQUEST_REJECTED" | "ENGINE_CONFLICT" | "ENGINE_BUSY" | "ENGINE_UPSTREAM_FAILURE" | "ENGINE_INVALID_RESPONSE";
+export type EngineErrorCode = "CUDA_OUT_OF_MEMORY" | "CPU_ONLY" | "CUDA_EXECUTION_FAILED" | "CUDA_UNAVAILABLE" | "ENGINE_CREDENTIAL_MISSING" | "ENGINE_TIMEOUT" | "ENGINE_UNREACHABLE" | "ENGINE_AUTH_FAILED" | "ENGINE_REQUEST_REJECTED" | "ENGINE_CONFLICT" | "ENGINE_BUSY" | "ENGINE_UPSTREAM_FAILURE" | "ENGINE_INVALID_RESPONSE";
 
 const publicMessages: Record<EngineErrorCode, string> = {
+  CUDA_OUT_OF_MEMORY: "GPU memory exhausted. Close other GPU apps. For training, retry with YOLO11n and Low Memory, or choose CPU.",
+  CPU_ONLY: "CPU-only PyTorch is installed. To use NVIDIA, install ai/requirements/cuda.txt in ai/.venv and restart both services.",
+  CUDA_EXECUTION_FAILED: "CUDA failed its calculation check. Verify the NVIDIA driver and PyTorch build with ai/verify-cuda.py or use CPU.",
+  CUDA_UNAVAILABLE: "CUDA is unavailable. Select CPU or check the driver.",
   ENGINE_CREDENTIAL_MISSING: "The AI engine credential is not configured.",
   ENGINE_TIMEOUT: "The AI engine did not respond in time. Check its status and retry.",
   ENGINE_UNREACHABLE: "The AI engine could not be reached. Check that it is running.",
@@ -72,9 +76,9 @@ async function request<T>(path: string, schema: { parse(value: unknown): T }, in
 
 export const aiEngine = {
   async health() { try { return await request("/health", engineHealthSchema, undefined, 2500); } catch { return { status: "unavailable" as const, version: "Unavailable", apiVersion: "Unavailable" }; } },
-  hardware: () => request("/hardware", hardwareSchema, undefined, 10000),
+  hardware: () => request("/hardware", hardwareSchema, undefined, 22000),
   retryOcr: (imageKey: string, box: number[]) => request("/identifier/ocr", engineResultSchema, { method: "POST", body: JSON.stringify({ imageKey, box }) }, 30000),
-  systemInfo: () => request("/system", engineSystemSchema, undefined, 10000),
+  systemInfo: () => request("/system", engineSystemSchema, undefined, 22000),
   validateDataset: (datasetKey: string) => request("/datasets/validate", engineResultSchema, { method: "POST", body: JSON.stringify({ datasetKey }) }, 30000),
   validateModel: (modelKey: string) => request("/models/validate", engineResultSchema, { method: "POST", body: JSON.stringify({ modelKey }) }, 120000),
   baseModels: () => request("/base-models", baseModelCatalogSchema, undefined, 30000),

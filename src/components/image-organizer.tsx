@@ -1,4 +1,5 @@
 "use client";
+import { useFeature } from "@/components/optional-features";
 import { I18nText, useLanguage } from "@/components/language-provider";
 
 import { useState } from "react";
@@ -17,6 +18,7 @@ function Row({ kind, item }: { kind: "sources" | "batches"; item: Item }) {
 }
 export function ImageOrganizer({ sources, batches }: { sources: Item[]; batches: Item[] }) {
   const { t } = useLanguage();
+  const showSources = useFeature("sources");
   const [open, setOpen] = useState(false);
-  return <section className="rounded-xl border bg-card p-4"><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="font-semibold">{t("imageSourcesBatches")} · {t(open ? "imageHide" : "imageManage")}</button>{open && <div className="mt-4 grid gap-4 lg:grid-cols-2"><div><h3 className="mb-2 text-sm font-semibold"><I18nText message="uiSources"/></h3><div className="space-y-2">{sources.map((item) => <Row key={item.id} kind="sources" item={item}/>)}</div>{!sources.length && <p className="text-sm text-muted"><I18nText message="uiNoSourcesYet"/></p>}</div><div><h3 className="mb-2 text-sm font-semibold"><I18nText message="uiBatches"/></h3><div className="space-y-2">{batches.map((item) => <Row key={item.id} kind="batches" item={item}/>)}</div>{!batches.length && <p className="text-sm text-muted"><I18nText message="uiNoBatchesYet"/></p>}</div></div>}</section>;
+  return <section className="rounded-xl border bg-card p-4"><button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="font-semibold">{t(showSources ? "imageSourcesBatches" : "uiBatches")} · {t(open ? "imageHide" : "imageManage")}</button>{open && <div className={showSources ? "mt-4 grid gap-4 lg:grid-cols-2" : "mt-4"}>{showSources && <div><h3 className="mb-2 text-sm font-semibold"><I18nText message="uiSources"/></h3><div className="space-y-2">{sources.map((item) => <Row key={item.id} kind="sources" item={item}/>)}</div>{!sources.length && <p className="text-sm text-muted"><I18nText message="uiNoSourcesYet"/></p>}</div>}<div><h3 className="mb-2 text-sm font-semibold"><I18nText message="uiBatches"/></h3><div className="space-y-2">{batches.map((item) => <Row key={item.id} kind="batches" item={item}/>)}</div>{!batches.length && <p className="text-sm text-muted"><I18nText message="uiNoBatchesYet"/></p>}</div></div>}</section>;
 }
